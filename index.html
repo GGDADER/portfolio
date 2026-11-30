@@ -122,6 +122,16 @@ html,body{font-family:-apple-system,'SF Pro Display','Noto Sans TC',system-ui,sa
 .hold-mid{flex:1;min-width:0}
 .hold-sym{font-size:15px;font-weight:700;letter-spacing:-0.3px;display:flex;align-items:center;gap:6px}
 .hold-meta{font-size:11px;color:var(--muted);margin-top:2px}
+.hold-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 10px;margin:18px 0 4px}
+.hold-heading .section-label{margin:0 4px}
+.cost-switch{margin:0}
+.cost-switch button{min-height:44px;white-space:nowrap;padding:6px 10px}
+.cost-note{margin:0 4px 10px;font-size:12px;line-height:1.5;color:var(--muted)}
+.cost-help{padding:10px 16px;color:var(--muted);font-size:12px;line-height:1.6}
+.cost-help summary{cursor:pointer;color:var(--text)}
+.cost-help p{margin-top:6px}
+.hold-prices{display:flex;flex-wrap:wrap;align-items:baseline;gap:1px 7px;line-height:1.5;overflow-wrap:anywhere}
+.hold-prices .badge{padding:0;letter-spacing:0}
 .hold-right{text-align:right;flex-shrink:0}
 .hold-pnl{font-size:14px;font-weight:700;letter-spacing:-0.3px}
 .hold-pnlp{font-size:11px;font-weight:600;margin-top:1px}
@@ -194,7 +204,7 @@ html,body{font-family:-apple-system,'SF Pro Display','Noto Sans TC',system-ui,sa
 /* ============================================================
    ===============  設定區（要改參數改這裡）  ==================
    ============================================================ */
-var APP_VER="v10.7";        /* 本檔版本，改動時請一併更新 */
+var APP_VER="v10.8";        /* 本檔版本，改動時請一併更新 */
 var GAS_VER="v13";         /* 需搭配的 Apps Script 版本（?action=ping 可驗證）*/
 
 /* 網路逾時與輪詢間隔（毫秒）。任何一次「更新報價」都不會超過 REFRESH_TIMEOUT_MS，
@@ -331,6 +341,7 @@ var S={
   optionQuoteStatus:{},
   hide:ld("pt_hide",false),synced:false,syncing:false,
   chartRange:"1M",chartCustom:null,chartView:ld("pt_cv","mv"),
+  costView:ld("pt_holding_cost","basis")==="breakeven"?"breakeven":"basis",
   hiddenSyms:ld("pt_hidden",[]),
   menu:false,
   trF:{r:"all",s:"all"},clF:{r:"all",res:"all",syms:[],q:""},
@@ -427,6 +438,12 @@ function esc(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/"/g,"
 function isHidden(sym){return S.hiddenSyms.indexOf(sym)>=0}
 function toggleHidePos(sym){var idx=S.hiddenSyms.indexOf(sym);if(idx>=0)S.hiddenSyms.splice(idx,1);else S.hiddenSyms.push(sym);sv("pt_hidden",S.hiddenSyms);render()}
 function setChartView(v){S.chartView=v;sv("pt_cv",v);render()}
+function setHoldingCostView(mode){
+  if((mode!=="basis"&&mode!=="breakeven")||mode===S.costView)return;
+  var focused=document.activeElement&&document.activeElement.closest(".cost-switch");
+  S.costView=mode;sv("pt_holding_cost",mode);render();
+  if(focused){var selected=document.querySelector('.cost-switch [aria-pressed="true"]');if(selected)selected.focus({preventScroll:true})}
+}
 function sessName(s){return s==="pre"?"盤前":s==="post"?"盤後":s==="overnight"?"夜盤":s==="regular"?"盤中":""}
 /* sess is a snapshot taken when the quote was fetched, so it only describes the market
    right now if the quote itself is recent. Anything older than an hour is treated as
@@ -829,7 +846,7 @@ function calc(){
   var sorted=S.tr.filter(function(t){return t.type!=="option"}).sort(trCmp);
   for(var i=0;i<sorted.length;i++){var t=sorted[i];if(!t.symbol)continue;
     var tw=t.cur==="TWD",mul=tw?1000:1,gross=t.price*t.qty*mul,fee=trFee(t);
-    if(!p[t.symbol])p[t.symbol]={s:t.symbol,tp:t.type,cur:t.cur||"USD",q:0,c:0,bs:[]};var P=p[t.symbol];
+    if(!p[t.symbol])p[t.symbol]={s:t.symbol,tp:t.type,cur:t.cur||"USD",q:0,c:0,bs:[],realized:0,missingBuy:false};var P=p[t.symbol];
     if(t.action==="buy"){
       /* Fees are capitalised into the basis on a buy and netted off proceeds on a sell.
          `p` therefore carries the fee-loaded unit cost while `op` keeps the raw price for
@@ -848,13 +865,16 @@ function calc(){
          P&L. Now only the matched part is booked and the shortfall is flagged as um. */
       var um=r>QE?r:0,mq=t.qty-um,mr=t.qty>0?mq/t.qty:0;
       P.q-=mq;P.c-=cb;
-      cl.push({id:t.id,s:t.symbol,cur:t.cur||"USD",pnl:gross*mr-fee*mr-cb,qty:t.qty,price:t.price,date:t.date||"",tm:t.tm||"",cb:cb,fee:fee,matches:matches,um:um,ts:tsOf(t),lm:lm})}}
+      var pnl=gross*mr-fee*mr-cb;
+      P.realized+=pnl;
+      if(um>0)P.missingBuy=true;
+      cl.push({id:t.id,s:t.symbol,cur:t.cur||"USD",pnl:pnl,qty:t.qty,price:t.price,date:t.date||"",tm:t.tm||"",cb:cb,fee:fee,matches:matches,um:um,ts:tsOf(t),lm:lm})}}
   var op=[];
   for(var k in p){if(p[k].q>QE){
     /* Margin debt is DERIVED from the lots still open, never accumulated as trades are
        replayed, so a lot-specified or partial sell can't leave the balance drifting. */
     var P2=p[k],db=0;for(var bi3=0;bi3<P2.bs.length;bi3++)db+=P2.bs[bi3].r*P2.bs[bi3].m;
-    op.push({s:P2.s,tp:P2.tp,cur:P2.cur,q:P2.q,avg:P2.c/P2.q,c:P2.c,db:db,lots:P2.bs})}}
+    op.push({s:P2.s,tp:P2.tp,cur:P2.cur,q:P2.q,avg:P2.c/P2.q,c:P2.c,db:db,lots:P2.bs,realized:P2.realized,missingBuy:P2.missingBuy})}}
   var options=optionBook(S.tr,S.pr);
   return{op:op,cl:cl.concat(options.closed),options:options};
 }
@@ -1636,6 +1656,23 @@ function buildLotsHtml(){
 /* Per-share prices. Taiwan quotes move in 0.01-0.5 steps, so they keep up to two decimals
    (188.5, not 189); NT$ amounts stay whole numbers as before. */
 function fmP(n,tw){if(!tw)return fm(n);if(n==null||isNaN(n))return"—";return Number(n).toLocaleString("en-US",{maximumFractionDigits:2})}
+function holdingPrice(price,cur){
+  var digits=price>0&&price<.01?Number(price).toLocaleString("en-US",{maximumSignificantDigits:4}):fmP(price,cur==="TWD");
+  return moneySign(cur)+digits;
+}
+function holdingBreakEven(pos){
+  if(pos.missingBuy||!(pos.q>QE))return null;
+  var remaining=pos.c-pos.realized;
+  var tolerance=8*Number.EPSILON*Math.max(1,Math.abs(pos.c),Math.abs(pos.realized));
+  if(remaining<=tolerance)return 0;
+  return remaining/(pos.q*(pos.cur==="TWD"?1000:1));
+}
+function holdingCostValue(pos,mode){
+  if(mode==="basis")return H(holdingPrice(pos.avg/(pos.cur==="TWD"?1000:1),pos.cur));
+  var value=holdingBreakEven(pos);
+  if(value==null)return "待補買入紀錄";
+  return H(value===0?"已回本":holdingPrice(value,pos.cur));
+}
 /* Which market a typed symbol belongs to: digits only (2330, 00878) = Taiwan, any letter = US.
    A half-typed number keeps the market already chosen, so typing "2" on 台股 doesn't flip it. */
 function symCur(s,dflt){s=String(s||"");if(isJP(s)||dflt==="JPY")return "JPY";return isTW(s)?"TWD":(/[A-Za-z]/.test(s)?"USD":(dflt||"USD"))}
@@ -2429,10 +2466,10 @@ function render(passive){try{
     var pos=null;for(var i=0;i<pf.op.length;i++){if(pf.op[i].s===S.det){pos=pf.op[i];break}}
     if(!pos){S.v="home";S.det=null;render();return}
     var p=gp(S.det),tw=pos.cur==="TWD",ps=moneySign(pos.cur);
-    var avgPS=tw?pos.avg/1000:pos.avg,mV=p?p*pos.q*(tw?1000:1):null,u=p?(p*(tw?1000:1)-pos.avg)*pos.q:null,rt=p?((p*(tw?1000:1)-pos.avg)/pos.avg)*100:null,pc=u!=null?(u>=0?"var(--up)":"var(--down)"):"var(--muted)";
-    var rP=0;for(var i=0;i<pf.cl.length;i++){if(pf.cl[i].s===S.det)rP+=pf.cl[i].pnl}
+    var mV=p?p*pos.q*(tw?1000:1):null,u=p?(p*(tw?1000:1)-pos.avg)*pos.q:null,rt=p?((p*(tw?1000:1)-pos.avg)/pos.avg)*100:null,pc=u!=null?(u>=0?"var(--up)":"var(--down)"):"var(--muted)";
+    var rP=pos.realized,priceUnit=pos.tp==="crypto"?"枚":"股";
     var st=S.tr.filter(function(t){return t.symbol===S.det}).sort(trCmp);
-    var pAt=S.pr[S.det]?S.pr[S.det].at:null,f=tw?fmTW:fm,un=tw?"張":"股",tColor=tickerColor(S.det);
+    var pAt=S.pr[S.det]?S.pr[S.det].at:null,f=tw?fmTW:fm,un=tw?"張":priceUnit,tColor=tickerColor(S.det);
     h+='<div class="hdr"><button class="hib" style="width:auto;padding:0 8px;font-size:18px;color:var(--muted)" onclick="set({v:\'home\',det:null})">‹</button><div class="brand"><span class="brand-name">'+S.det+'</span></div><button class="hib" onclick="toggleHide()">'+(S.hide?"👁":"🙈")+'</button></div><div class="scr"><div class="cnt">';
     h+='<div style="text-align:center;padding:14px 0 22px"><div style="width:64px;height:64px;border-radius:50%;background:'+tColor+'22;color:'+tColor+';display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:800;margin:0 auto 14px">'+S.det.charAt(0)+'</div><div style="font-size:28px;font-weight:700;letter-spacing:-0.5px">'+S.det+'</div>';
     if(pos.cur==="JPY")h+='<div style="font-size:12px;color:var(--muted)">日本東京市場 · 日圓／股</div>';
@@ -2441,13 +2478,13 @@ function render(passive){try{
     if(rt!=null)h+='<div style="display:inline-block;margin-top:8px;padding:5px 14px;border-radius:10px;background:'+(rt>=0?"var(--up-soft2)":"var(--down-soft2)")+';font-size:13px;font-weight:700;color:'+pc+'">'+H((rt>=0?"▴ +":"▾ ")+fm(rt)+"%")+'</div>';
     h+='</div>';
     h+='<div style="display:flex;gap:10px;margin-bottom:10px"><button class="bp" style="padding:12px" onclick="quickTrade(\''+S.det+'\',\'buy\')">＋ 買入</button><button class="bp" style="padding:12px;background:var(--down);color:#fff" onclick="quickTrade(\''+S.det+'\',\'sell\')">－ 賣出</button></div>';
-    h+='<div class="card" style="margin-bottom:10px"><div style="font-size:11px;font-weight:700;color:var(--muted);margin-bottom:8px;letter-spacing:0.5px">更新報價 ('+ps+'每股)</div><div style="display:flex;gap:8px"><input type="number" step="any" inputmode="decimal" class="inp" style="flex:1" value="'+esc(S.pv)+'" oninput="S.pv=this.value" placeholder="'+(p||"輸入")+'"><button class="bp" style="flex:none;padding:10px 18px" onclick="savePr()">更新</button></div></div>';
+    h+='<div class="card" style="margin-bottom:10px"><div style="font-size:11px;font-weight:700;color:var(--muted);margin-bottom:8px;letter-spacing:0.5px">更新報價 ('+ps+'／'+priceUnit+')</div><div style="display:flex;gap:8px"><input type="number" step="any" inputmode="decimal" class="inp" style="flex:1" value="'+esc(S.pv)+'" oninput="S.pv=this.value" placeholder="'+(p||"輸入")+'"><button class="bp" style="flex:none;padding:10px 18px" onclick="savePr()">更新</button></div></div>';
     var prData=S.pr[S.det],pcv=prData&&prData.pc?prData.pc:null;
     h+='<div class="card" style="padding:0;overflow:hidden;margin-bottom:10px">';
     var dayChg=p&&pcv?(p-pcv):null,dayPct=pcv&&pcv>0?((p-pcv)/pcv*100):null,dcCol=dayChg!=null?(dayChg>=0?"var(--up)":"var(--down)"):"var(--muted)";
     var prSess=liveSess(prData);
     var sN=(prSess&&prSess!=="regular")?sessName(prSess):"";
-    h+=sr("每股價格"+(sN?"（"+sN+"）":""),H(p?ps+fmP(p,tw):"未設定"),"#fff");
+    h+=sr("每"+priceUnit+"現價"+(sN?"（"+sN+"）":""),H(p?holdingPrice(p,pos.cur):"未設定"),"#fff");
     if(prData&&prData.rp&&sN&&p){var exd=p-prData.rp,exc=exd>=0?"var(--up)":"var(--down)";
       h+=sr("盤中收盤",H(ps+fmP(prData.rp,tw)),"var(--muted)");
       h+=sr(sN+"變動",H((exd>=0?"+":"-")+ps+fmP(Math.abs(exd),tw)+" ("+(prData.rp>0?((exd/prData.rp*100>=0?"+":"")+fm(exd/prData.rp*100)):"—")+"%)"),exc)}
@@ -2456,10 +2493,13 @@ function render(passive){try{
     h+=sr("數量",H(fmQ(pos.q)+" "+un+(tw?" ("+fmTW(pos.q*1000)+"股)":"")),"#fff");
     var tdR=computeTodayBreakdown(pf).map[S.det];if(tdR&&tdR.raw!=null)h+=sr("今日損益（含今天買賣）",H((tdR.raw>=0?"+":"-")+ps+f(Math.abs(tdR.raw))),tdR.raw>=0?"var(--up)":"var(--down)");
     if(dayChg!=null)h+=sr("今日漲跌",H((dayChg>=0?"+":"-")+ps+fmP(Math.abs(dayChg),tw)+" ("+(dayPct>=0?"+":"")+fm(dayPct)+"%)"),dcCol);
-    h+=sr("當前市值",H(mV!=null?ps+f(mV):"—"),"var(--blue)")+sr("每股成本（含手續費）",ps+fmP(avgPS,tw),"#fff")+sr("總成本",H(ps+f(pos.c)),"#fff");
+    h+=sr("當前市值",H(mV!=null?ps+f(mV):"—"),"var(--blue)");
+    h+=sr("每"+priceUnit+"持倉均價",holdingCostValue(pos,"basis"),"#fff")+sr("每"+priceUnit+"累計回本價",holdingCostValue(pos,"breakeven"),"#fff");
+    h+='<details class="cost-help"><summary>兩種成本怎麼算？</summary><p>持倉均價是手上部位的平均買入成本，含買入手續費。累計回本價把同一標的歷次賣出的獲利從剩餘成本扣掉，虧損則加回，再除以剩餘'+(pos.tp==="crypto"?"枚數":"股數")+'。曾經賣光又買回時，前一次的賺賠也算在內。股息、期權、融資利息與未來賣出費用另計。</p>'+(pos.missingBuy?'<p>有賣出交易缺少對應的買入，可到「⋯ → 資料健檢」核對。</p>':'')+'</details>';
+    h+=sr("持倉總成本",H(ps+f(pos.c)),"#fff");
     if(pos.db>0){h+=sr("融資餘額",H("-"+ps+f(pos.db)),"var(--purple)");
       h+=sr("持倉淨值",H(mV!=null?ps+f(mV-pos.db):"—"),"var(--purple)")}
-    h+=sr("損益",H(u!=null?(u>=0?"+":"-")+ps+f(Math.abs(u)):"—"),pc)+sr("報酬率",H(rt!=null?(rt>=0?"+":"")+fm(rt)+"%":"—"),pc);
+    h+=sr("持倉未實現損益",H(u!=null?(u>=0?"+":"-")+ps+f(Math.abs(u)):"—"),pc)+sr("持倉報酬率",H(rt!=null?(rt>=0?"+":"")+fm(rt)+"%":"—"),pc);
     var hdD=heldDays(pos.lots);
     if(hdD!=null){h+=sr(pos.lots.length>1?"平均持有天數":"持有天數",fmDays(hdD),"#fff");
       var annD=(rt!=null&&hdD>=ANN_MIN_DAYS)?annualize(rt,hdD):null;
@@ -2741,19 +2781,26 @@ function render(passive){try{
       h+='</div>';
 
       /* === HOLDINGS === */
-      h+='<div class="section-label">HOLDINGS · 持倉</div>';
+      var showBreakEven=S.costView==="breakeven",costLabel=showBreakEven?"累計回本價":"持倉均價";
+      if(pf.op.some(function(x){return !isHidden(x.s)})){
+        h+='<div class="hold-heading"><div class="section-label">Holdings · 持倉</div><div class="perf-tabs cost-switch" role="group" aria-label="持倉成本顯示方式">';
+        h+='<button type="button" aria-pressed="'+!showBreakEven+'" class="perf-tab '+(!showBreakEven?"on":"")+'" onclick="setHoldingCostView(\'basis\')">持倉均價</button>';
+        h+='<button type="button" aria-pressed="'+showBreakEven+'" class="perf-tab '+(showBreakEven?"on":"")+'" onclick="setHoldingCostView(\'breakeven\')">累計回本價</button></div></div>';
+        h+='<p class="cost-note">'+(showBreakEven?"算進同一標的歷次賣出的賺賠，未來賣出費用另計。":"手上部位的平均買入成本，含買入手續費。")+'</p>';
+      }
       var opsSorted=pf.op.slice().sort(function(a,b){var pa=gp(a.s),pb=gp(b.s);var va=toDisp(pa?pa*a.q*(a.cur==="TWD"?1000:1):a.c,a.cur),vb=toDisp(pb?pb*b.q*(b.cur==="TWD"?1000:1):b.c,b.cur);return vb-va});
       for(var i=0;i<opsSorted.length;i++){var x=opsSorted[i];if(isHidden(x.s))continue;
         var p=gp(x.s),tw=x.cur==="TWD",ps=moneySign(x.cur),f=tw?fmTW:fm;
-        var avgPS=tw?x.avg/1000:x.avg,mV=p?p*x.q*(tw?1000:1):null,u=p?(p*(tw?1000:1)-x.avg)*x.q:null,rt=p?((p*(tw?1000:1)-x.avg)/x.avg)*100:null;
+        var u=p?(p*(tw?1000:1)-x.avg)*x.q:null,rt=p?((p*(tw?1000:1)-x.avg)/x.avg)*100:null;
         var pc=u!=null?(u>=0?"var(--up)":"var(--down)"):"var(--muted)",tCol=tickerColor(x.s);
         h+='<div class="hold" onclick="S.det=\''+x.s+'\';S.pv=\'\';set({v:\'det\'})">';
         h+='<div class="hold-top">';
         h+='<div class="hold-logo" style="background:'+tCol+'22;color:'+tCol+'">'+(tw?'🇹🇼':x.cur==="JPY"?'🇯🇵':x.s.charAt(0))+'</div>';
         h+='<div class="hold-mid"><div class="hold-sym">'+x.s+(tw?' <span class="badge tw-bg">台</span>':"")+((x.db>0)?' <span class="badge mgn-bg">融</span>':"")+'</div>';
-        h+='<div class="hold-meta"><span style="white-space:nowrap">'+H(fmQ(x.q)+(tw?" 張":" 股"))+' @ '+ps+fmP(avgPS,tw)+'</span>'+(p?' · <span style="white-space:nowrap">現 '+ps+fmP(p,tw)+sessBadge(x.s)+'</span>':"")+'</div></div>';
+        h+='<div class="hold-meta hold-prices"><span>'+H(fmQ(x.q)+(tw?" 張":x.tp==="crypto"?" 枚":" 股"))+'</span><span class="hold-cost">'+costLabel+' '+holdingCostValue(x,S.costView)+'</span></div>';
+        h+='<div class="hold-meta hold-prices hold-quote"><span>'+(p?'現價 '+holdingPrice(p,x.cur):'尚無報價')+'</span>'+(p?sessBadge(x.s):'')+'</div></div>';
         h+='<div class="hold-right"><div class="hold-pnl" style="color:'+pc+'">'+H(u!=null?(u>=0?"+":"-")+ps+f(Math.abs(u)):ps+f(x.c))+'</div>';
-        h+='<div class="hold-pnlp" style="color:'+pc+'">'+H(rt!=null?(rt>=0?"+":"")+fm(rt)+"%":"輸入報價")+'</div></div>';
+        h+='<div class="hold-pnlp" style="color:'+pc+'">'+(rt!=null?'未實現 '+H((rt>=0?"+":"")+fm(rt)+"%"):'持倉總成本')+'</div></div>';
         h+='</div>';
 
         /* Row 2: today + YTD comparison */

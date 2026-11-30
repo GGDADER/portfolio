@@ -341,6 +341,87 @@ class PortfolioTests(unittest.TestCase):
         p.evaluate("S.tr.reverse(); S.tr.find(t=>t.action==='sell').lots=[]")
         self.assertEqual(p.evaluate("calc().cl[0].pnl"), 18)
 
+    def test_holding_cost_switch_persistence_and_detail(self):
+        p = self.page
+        group = p.get_by_role("group", name="持倉成本顯示方式")
+        basis = group.get_by_role("button", name="持倉均價")
+        breakeven = group.get_by_role("button", name="累計回本價")
+        card = p.locator(".hold").filter(has_text="DEMO")
+        expect(basis).to_have_attribute("aria-pressed", "true")
+        expect(card.locator(".hold-cost")).to_have_text("持倉均價 $14.00")
+        expect(card.locator(".hold-quote")).to_contain_text("現價 $22.00")
+        totals = card.locator(".hold-right").inner_text()
+        ledger = p.evaluate("JSON.stringify(S.tr)")
+        breakeven.click()
+        expect(breakeven).to_have_attribute("aria-pressed", "true")
+        expect(card.locator(".hold-cost")).to_have_text("累計回本價 $11.00")
+        expect(card.locator(".hold-quote")).to_contain_text("現價 $22.00")
+        self.assertEqual(card.locator(".hold-right").inner_text(), totals)
+        self.assertEqual(p.evaluate("JSON.stringify(S.tr)"), ledger)
+        self.assertTrue(group.evaluate("""g=>[...g.querySelectorAll('button')].every(b=>{
+            const box=b.getBoundingClientRect();
+            return box.left>=0&&box.right<=innerWidth&&box.height>=44
+        })"""))
+        if os.getenv("SCREENSHOT_DIR"):
+            out = Path(os.environ["SCREENSHOT_DIR"])
+            out.mkdir(parents=True, exist_ok=True)
+            group.evaluate("el=>el.scrollIntoView({block:'center'})")
+            p.screenshot(path=out / f"holding-cost-{self.browser.browser_type.name}-{p.viewport_size['width']}.png")
+        p.wait_for_function("S.synced && !S.syncing && !S.pBusy && !S._syT")
+        p.reload()
+        expect(breakeven).to_have_attribute("aria-pressed", "true")
+        card.click()
+        expect(p.locator(".sr").filter(has_text="每股持倉均價")).to_contain_text("$14.00")
+        expect(p.locator(".sr").filter(has_text="每股累計回本價")).to_contain_text("$11.00")
+        p.get_by_text("兩種成本怎麼算？", exact=True).click()
+        expect(p.locator(".cost-help p").first).to_be_visible()
+        p.locator(".hdr .hib").last.click()
+        expect(p.locator(".sr").filter(has_text="每股累計回本價").locator(".blur")).to_have_count(1)
+        p.locator(".hdr .hib").first.click()
+        expect(card.locator(".hold-cost .blur")).to_have_count(1)
+        basis.click()
+        expect(card.locator(".hold-cost .blur")).to_have_text("$14.00")
+        self.assertEqual(p.evaluate("ld('pt_holding_cost','')"), "basis")
+
+    def test_holding_cost_realized_gains_units_and_missing_buys(self):
+        actual = self.page.evaluate("""() => {
+          const book=S.tr, base=book[0];
+          const row=(symbol,action,qty,price,fee,index,cur='USD',type='stock')=>({
+            ...base,id:symbol+index,symbol,action,qty,price,fee,cur,type,date:'2026-01-0'+index
+          });
+          try {
+            S.tr=[
+              row('GAIN','buy',10,20,2,1),row('GAIN','sell',10,26,1,2),row('GAIN','buy',5,30,3,3),
+              row('LOSS','buy',10,20,2,1),row('LOSS','sell',10,16,1,2),row('LOSS','buy',5,30,3,3),
+              row('FREE','buy',2,10,0,1),row('FREE','sell',1,32,1,2),
+              row('EVEN','buy',2,10,0,1),row('EVEN','sell',1,20,0,2),
+              row('GAP','sell',2,10,1,2),row('GAP','buy',3,12,0,3),
+              row('2345','buy',.5,30,20,1,'TWD'),row('2345','sell',.2,40,10,2,'TWD'),
+              row('4444.T','buy',3,2000,12,1,'JPY'),row('4444.T','sell',1,1600,5,2,'JPY'),
+              row('COIN','buy',1000000,.00004,0,1,'USD','crypto'),
+              row('COIN','sell',500000,.00006,0,2,'USD','crypto'),
+              {...row('OPT:GAIN:2026-02-20:C:30:100','sell',2,1,1,1,'USD','option'),effect:'open'},
+              {...row('OPT:GAIN:2026-02-20:C:30:100','buy',2,.5,1,2,'USD','option'),effect:'close'}
+            ];
+            const pf=calc(), display=Object.fromEntries(pf.op.map(pos=>[pos.s,[
+              holdingCostValue(pos,'basis'),holdingCostValue(pos,'breakeven')
+            ]]));
+            S.tr.push(row('GAP','buy',2,8,0,1));
+            display.repaired=holdingCostValue(calc().op.find(pos=>pos.s==='GAP'),'breakeven');
+            S.tr=book.map(t=>({...t,lots:[]}));
+            const fifo=calc().op[0];
+            display.fifo=[holdingCostValue(fifo,'basis'),holdingCostValue(fifo,'breakeven')];
+            return display;
+          } finally {S.tr=book}
+        }""")
+        self.assertEqual(actual, {
+            "GAIN": ["$30.60", "$19.20"], "LOSS": ["$30.60", "$39.20"],
+            "FREE": ["$10.00", "已回本"], "EVEN": ["$10.00", "已回本"],
+            "GAP": ["$12.00", "待補買入紀錄"], "repaired": "$11.00",
+            "2345": ["NT$30.04", "NT$23.43"], "4444.T": ["¥2,004.00", "¥2,208.50"],
+            "COIN": ["$0.00004", "$0.00002"], "fifo": ["$17.00", "$11.00"]
+        })
+
     def test_trade_search(self):
         p = self.page
         p.evaluate("""storeTrades(S.tr.concat({...S.tr[0],id:'tw',symbol:'2330',cur:'TWD'}));render()""")
