@@ -130,6 +130,25 @@ html,body{font-family:-apple-system,'SF Pro Display','Noto Sans TC',system-ui,sa
 .cost-help{padding:10px 16px;color:var(--muted);font-size:12px;line-height:1.6}
 .cost-help summary{cursor:pointer;color:var(--text)}
 .cost-help p{margin-top:6px}
+.strategy-toolbar,.strategy-title,.strategy-reference{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.strategy-toolbar{margin:6px 0 12px}
+.strategy-toolbar .cost-note{margin:0;flex:1}
+.strategy-card{font-variant-numeric:tabular-nums}
+.strategy-title{align-items:flex-start}
+.strategy-title>div{min-width:0;overflow-wrap:anywhere}
+.strategy-title small,.strategy-pair small{display:block;color:var(--muted);font-size:11px;margin-bottom:3px}
+.strategy-title .strategy-total{text-align:right}
+.strategy-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
+.strategy-pair>div{padding:9px 10px;background:var(--surface2);border-radius:10px;overflow-wrap:anywhere}
+.strategy-reference{border-top:1px solid var(--border);padding-top:10px;flex-wrap:wrap;font-size:13px}
+.strategy-card table{width:100%;border-collapse:collapse;font-size:12px;margin-top:7px}
+.strategy-card th,.strategy-card td{padding:7px 2px;text-align:right;overflow-wrap:anywhere}
+.strategy-card th:first-child{text-align:left}
+.strategy-card thead{color:var(--muted)}
+.strategy-link{border:0;background:transparent;color:var(--up);font:inherit;font-size:13px;font-weight:600;cursor:pointer;padding:7px 4px;min-height:44px}
+.strategy-toolbar button{flex-shrink:0}
+.strategy-editor label{display:block;margin:10px 0}
+.strategy-editor input[type=checkbox]{accent-color:var(--up);margin-right:6px}
 .hold-prices{display:flex;flex-wrap:wrap;align-items:baseline;gap:1px 7px;line-height:1.5;overflow-wrap:anywhere}
 .hold-prices .badge{padding:0;letter-spacing:0}
 .hold-right{text-align:right;flex-shrink:0}
@@ -204,7 +223,7 @@ html,body{font-family:-apple-system,'SF Pro Display','Noto Sans TC',system-ui,sa
 /* ============================================================
    ===============  設定區（要改參數改這裡）  ==================
    ============================================================ */
-var APP_VER="v10.8";        /* 本檔版本，改動時請一併更新 */
+var APP_VER="v10.9";        /* 本檔版本，改動時請一併更新 */
 var GAS_VER="v13";         /* 需搭配的 Apps Script 版本（?action=ping 可驗證）*/
 
 /* 網路逾時與輪詢間隔（毫秒）。任何一次「更新報價」都不會超過 REFRESH_TIMEOUT_MS，
@@ -335,13 +354,19 @@ function tsOf(t){if(!t||!t.date)return 0;var p=String(t.date).split("-"),hm=Stri
 function dayShift(ds,n){var p=String(ds).split("-"),d=new Date(Date.UTC(+p[0],+p[1]-1,+p[2]+n));return d.toISOString().slice(0,10)}
 function nowHM(){var d=new Date();return("0"+d.getHours()).slice(-2)+":"+("0"+d.getMinutes()).slice(-2)}
 
+var STRATEGY_KEY="pt_strategy_groups";
+var DEFAULT_STRATEGIES=[
+  {base:"TSLA",etfs:["TSLL"],options:true},
+  {base:"GOOGL",etfs:["GGLL"],options:true}
+];
+var savedCostView=ld("pt_holding_cost","basis");
 var S={
   tr:ld(TK,[]),pr:ld(PK,{}),v:"home",ed:null,det:null,toast:null,tt:null,del:null,
   pv:"",pLoading:false,lastUp:null,lastFail:null,pBusy:false,_lastTry:0,_pt:null,pGen:0,pStart:0,_pw:null,cur:ld(CK,"USD"),modal:null,rate:ld("pt_rate",32.5),jpyRate:ld("pt_usdjpy",null),
   optionQuoteStatus:{},
   hide:ld("pt_hide",false),synced:false,syncing:false,
   chartRange:"1M",chartCustom:null,chartView:ld("pt_cv","mv"),
-  costView:ld("pt_holding_cost","basis")==="breakeven"?"breakeven":"basis",
+  costView:["breakeven","strategy"].includes(savedCostView)?savedCostView:"basis",strategyDefs:loadStrategyGroups(),strategyExpanded:null,
   hiddenSyms:ld("pt_hidden",[]),
   menu:false,
   trF:{r:"all",s:"all"},clF:{r:"all",res:"all",syms:[],q:""},
@@ -439,7 +464,7 @@ function isHidden(sym){return S.hiddenSyms.indexOf(sym)>=0}
 function toggleHidePos(sym){var idx=S.hiddenSyms.indexOf(sym);if(idx>=0)S.hiddenSyms.splice(idx,1);else S.hiddenSyms.push(sym);sv("pt_hidden",S.hiddenSyms);render()}
 function setChartView(v){S.chartView=v;sv("pt_cv",v);render()}
 function setHoldingCostView(mode){
-  if((mode!=="basis"&&mode!=="breakeven")||mode===S.costView)return;
+  if(!["basis","breakeven","strategy"].includes(mode)||mode===S.costView)return;
   var focused=document.activeElement&&document.activeElement.closest(".cost-switch");
   S.costView=mode;sv("pt_holding_cost",mode);render();
   if(focused){var selected=document.querySelector('.cost-switch [aria-pressed="true"]');if(selected)selected.focus({preventScroll:true})}
@@ -876,7 +901,7 @@ function calc(){
     var P2=p[k],db=0;for(var bi3=0;bi3<P2.bs.length;bi3++)db+=P2.bs[bi3].r*P2.bs[bi3].m;
     op.push({s:P2.s,tp:P2.tp,cur:P2.cur,q:P2.q,avg:P2.c/P2.q,c:P2.c,db:db,lots:P2.bs,realized:P2.realized,missingBuy:P2.missingBuy})}}
   var options=optionBook(S.tr,S.pr);
-  return{op:op,cl:cl.concat(options.closed),options:options};
+  return{op:op,cl:cl.concat(options.closed),options:options,spotBySymbol:p};
 }
 
 /* Every network call gets a hard deadline. Without one a single stalled request (mobile
@@ -1660,18 +1685,157 @@ function holdingPrice(price,cur){
   var digits=price>0&&price<.01?Number(price).toLocaleString("en-US",{maximumSignificantDigits:4}):fmP(price,cur==="TWD");
   return moneySign(cur)+digits;
 }
-function holdingBreakEven(pos){
+function holdingBreakEven(pos,realized){
   if(pos.missingBuy||!(pos.q>QE))return null;
-  var remaining=pos.c-pos.realized;
-  var tolerance=8*Number.EPSILON*Math.max(1,Math.abs(pos.c),Math.abs(pos.realized));
+  if(realized==null)realized=pos.realized;
+  var remaining=pos.c-realized;
+  var tolerance=8*Number.EPSILON*Math.max(1,Math.abs(pos.c),Math.abs(realized));
   if(remaining<=tolerance)return 0;
   return remaining/(pos.q*(pos.cur==="TWD"?1000:1));
 }
 function holdingCostValue(pos,mode){
-  if(mode==="basis")return H(holdingPrice(pos.avg/(pos.cur==="TWD"?1000:1),pos.cur));
+  if(mode==="basis")return H(holdingPrice((pos.c/pos.q)/(pos.cur==="TWD"?1000:1),pos.cur));
   var value=holdingBreakEven(pos);
   if(value==null)return "待補買入紀錄";
   return H(value===0?"已回本":holdingPrice(value,pos.cur));
+}
+function strategyGroupProblem(def,others){
+  if(!def||!Array.isArray(def.etfs)||typeof def.options!=="boolean")return "請核對分組設定。";
+  var symbols=[def.base].concat(def.etfs);
+  if(!symbols.every(function(s){return typeof s==="string"&&/^[A-Z][A-Z0-9]{0,11}([.-][A-Z0-9]{1,4})?$/.test(s)}))return "請填寫美元現股或 ETF 代號，例如 TSLA。";
+  if(new Set(symbols).size!==symbols.length)return "現股和 ETF 代號各填一次即可。";
+  var taken=new Set();others.forEach(function(g){[g.base].concat(g.etfs).forEach(function(s){taken.add(s)})});
+  var duplicate=symbols.find(function(s){return taken.has(s)});
+  return duplicate?duplicate+" 已屬於其他組合，每個代號只能歸入一組。":"";
+}
+function loadStrategyGroups(){
+  var defs=ld(STRATEGY_KEY,DEFAULT_STRATEGIES);
+  if(!Array.isArray(defs)||defs.some(function(d,i){return strategyGroupProblem(d,defs.slice(0,i))}))return DEFAULT_STRATEGIES;
+  return defs;
+}
+/* Use the same matched lots as the ledger, including completely closed tickers.
+   Option cash is a separate bookkeeping measure. Only the option book's realized
+   and unrealized P&L belong in this report. */
+function strategyReport(def,pf){
+  var rows=[],primary=null,hidden=false,estimated=false,pendingExpiry=false,issues=new Set();
+  var marketDay=easternClock(Date.now()).toISOString().slice(0,10);
+  if(def.options&&pf.options.issues.size)S.tr.forEach(function(t){
+    if(!pf.options.issues.has(t.id))return;
+    var c=optionContract(t.symbol);if(c)issues.add(c.root);
+  });
+  [def.base].concat(def.etfs).forEach(function(symbol){
+    var spot=pf.spotBySymbol[symbol],base=symbol===def.base;
+    if(spot&&spot.cur==="USD"&&spot.tp!=="crypto"){
+      if(isHidden(symbol))hidden=true;
+      else{
+        var open=spot.q>QE,price=Number(gp(symbol));
+        rows.push({label:symbol+(base?" 現股":" ETF"),otherOpen:!base&&open,realized:spot.realized,
+          unrealized:open?(Number.isFinite(price)&&price>0?price*spot.q-spot.c:null):0,issue:spot.missingBuy});
+        if(base&&open)primary=spot;
+      }
+    }
+    if(!def.options)return;
+    var optionRow={label:symbol+" 期權",otherOpen:false,realized:0,unrealized:0,issue:issues.has(symbol)},seen=false;
+    pf.options.groups.forEach(function(g){
+      if(g.contract.root!==symbol)return;
+      if(isHidden(symbol)||isHidden(g.s)){hidden=true;return}
+      seen=true;optionRow.realized+=g.realized;
+      if(g.qty){
+        optionRow.otherOpen=true;
+        if(g.contract.expiry<marketDay){
+          pendingExpiry=true;optionRow.pendingExpiry=true;optionRow.unrealized=null;
+        }else{
+          if(!g.quote)estimated=true;
+          if(!Number.isFinite(g.unrealized))optionRow.unrealized=null;
+          else if(optionRow.unrealized!==null)optionRow.unrealized+=g.unrealized;
+        }
+      }
+    });
+    if(!isHidden(symbol)&&(seen||optionRow.issue))rows.push(optionRow);
+  });
+  var issue=hidden?"有部位已隱藏":rows.some(function(r){return r.issue})?"待核對交易":"";
+  var realized=issue?null:rows.reduce(function(n,r){return n+r.realized},0);
+  var unrealized=issue||rows.some(function(r){return r.unrealized===null})?null:rows.reduce(function(n,r){return n+r.unrealized},0);
+  return {def:def,rows:rows,primary:primary,issue:issue,estimated:estimated,pendingExpiry:pendingExpiry,
+    otherOpen:rows.some(function(r){return r.otherOpen}),realized:realized,unrealized:unrealized,
+    total:unrealized===null?null:realized+unrealized,reference:!issue&&!pendingExpiry&&primary?holdingBreakEven(primary,realized):null};
+}
+function strategyMoney(value,note){
+  if(value===null)return esc(note||"待報價");
+  var color=value>0?"var(--up)":value<0?"var(--down)":"var(--text)";
+  return '<span style="color:'+color+'">'+H((value>0?"+":"")+optionMoney(value))+'</span>';
+}
+function strategyReference(r){
+  if(r.issue)return esc(r.issue);
+  if(r.pendingExpiry)return "待登記到期結果";
+  if(!r.primary)return r.otherOpen?"買回現股後換算":"目前已全數平倉";
+  if(r.reference===0&&!r.otherOpen)return H("已回本");
+  return H("US"+holdingPrice(r.reference,"USD"));
+}
+function strategyCard(r){
+  var d=r.def,expanded=S.strategyExpanded===d.base,valuationNote=r.issue||(r.pendingExpiry?"待登記到期結果":"待報價");
+  var h='<article class="card strategy-card" id="strategy-'+d.base+'"><div class="strategy-title"><div><b>'+esc(d.base)+' 策略</b><small>'+esc([d.base].concat(d.etfs).join(' · '))+(d.options?' · 含期權':'')+'</small></div>';
+  h+='<div class="strategy-total"><small>策略總損益</small><b>'+strategyMoney(r.total,valuationNote)+'</b></div></div>';
+  h+='<div class="strategy-pair"><div><small>已實現</small>'+strategyMoney(r.realized,r.issue)+'</div><div><small>未實現（估）</small>'+strategyMoney(r.unrealized,valuationNote)+'</div></div>';
+  h+='<div class="strategy-reference"><span>'+(r.otherOpen&&r.primary?'現股參考成本':'現股策略回本價')+'</span><b>'+strategyReference(r)+'</b></div>';
+  if(r.primary)h+='<p class="opt-note">'+esc(d.base)+' 持倉均價 '+holdingCostValue(r.primary,"basis")+' · '+H(fmQ(r.primary.q)+' 股')+'</p>';
+  if(r.issue)h+='<p class="opt-note">'+(r.issue==="有部位已隱藏"?'顯示相關部位後可核對整組損益。':'請在「資料健檢」核對缺少的買入或期權開倉紀錄。')+'</p>';
+  else if(r.pendingExpiry)h+='<p class="opt-note">有期權已過到期日，請依券商紀錄核對平倉、無價值到期或股票交割。</p>';
+  else if(r.primary&&r.otherOpen)h+='<p class="opt-note">現股參考成本只攤入已實現損益。仍持有 ETF 或期權時，整組損益還會隨其價格變動。</p>';
+  if(r.estimated)h+='<p class="opt-note">部分未平倉期權沿用最後成交價估值。</p>';
+  h+='<button type="button" class="strategy-link" aria-expanded="'+expanded+'" aria-controls="strategy-parts-'+d.base+'" onclick="S.strategyExpanded=S.strategyExpanded===\''+d.base+'\'?null:\''+d.base+'\';render()">'+(expanded?'收起':'展開')+'損益明細</button>';
+  h+='<table id="strategy-parts-'+d.base+'"'+(expanded?'':' hidden')+'><thead><tr><th scope="col">部位</th><th scope="col">已實現</th><th scope="col">未實現</th></tr></thead><tbody>';
+  r.rows.forEach(function(row){h+='<tr><th scope="row">'+esc(row.label)+'</th><td>'+strategyMoney(row.issue?null:row.realized,"待核對")+'</td><td>'+strategyMoney(row.issue?null:row.unrealized,row.issue?"待核對":row.pendingExpiry?"待登記到期結果":"待報價")+'</td></tr>'});
+  h+='</tbody></table>';
+  if(expanded&&r.reference!==null)h+='<p class="opt-note">現股剩餘成本 '+H(optionMoney(r.primary.c))+'，'+(r.realized<0?'加回已實現虧損 ':'扣除已實現獲利 ')+H(optionMoney(Math.abs(r.realized)))+'，再除以 '+H(fmQ(r.primary.q)+' 股')+'。股息、融資利息和未來賣出費用另計。</p>';
+  return h+'</article>';
+}
+function strategyOverview(pf){
+  var h='<div class="strategy-toolbar"><p class="cost-note">同組現股、ETF 與選定期權的歷次損益，含已記手續費。</p><button type="button" class="strategy-link" onclick="openStrategySettings()">管理組合</button></div>';
+  var reports=S.strategyDefs.map(function(d){return strategyReport(d,pf)}).filter(function(r){return r.rows.length});
+  if(!reports.length)return h+'<div class="card">目前沒有可顯示的策略交易。可在「管理組合」加入自己的代號。</div>';
+  return h+reports.map(strategyCard).join("");
+}
+function openStrategyView(base){
+  S.costView="strategy";sv("pt_holding_cost",S.costView);S.strategyExpanded=base||null;
+  S.strategyDraft=null;set({v:"home",det:null});
+  var target=(base&&document.getElementById("strategy-"+base))||document.querySelector(".hold-heading");
+  if(target){var scroll=target.closest(".scr");scroll.scrollTop+=target.getBoundingClientRect().top-scroll.getBoundingClientRect().top-8}
+}
+function openStrategySettings(index){
+  S.strategyDefs=loadStrategyGroups();
+  var old=S.strategyDefs[index];
+  S.strategyDraft={index:old?index:-1,base:old?old.base:"",etfs:old?old.etfs.join(", "):"",options:old?old.options:true,error:""};
+  set({v:"strategySettings"});
+}
+function saveStrategySettings(remove){
+  var d=S.strategyDraft,defs=S.strategyDefs;
+  if(JSON.stringify(defs)!==JSON.stringify(loadStrategyGroups())){openStrategySettings();toast("分組已在另一個畫面更新，請重新選擇。");return}
+  var next=defs.slice(),g={base:d.base.trim().toUpperCase(),etfs:d.etfs.trim().toUpperCase().split(/[\s,，、]+/).filter(Boolean),options:d.options};
+  if(remove){
+    if(!defs[d.index]||!confirm("移除 "+defs[d.index].base+" 的分組設定？"))return;
+    next.splice(d.index,1);
+  }else{
+    d.error=strategyGroupProblem(g,defs.filter(function(_,i){return i!==d.index}));
+    if(d.error){render();return}
+    if(d.index<0)next.push(g);else next[d.index]=g;
+  }
+  if(!sv(STRATEGY_KEY,next)){d.error="裝置儲存空間不足，請稍後再試。";render();return}
+  S.strategyDefs=next;openStrategyView(remove?null:g.base);
+}
+function strategySettingsPage(){
+  var d=S.strategyDraft;
+  var h='<div class="hdr"><button type="button" class="hib" aria-label="返回策略組合" onclick="openStrategyView()">‹</button><b>管理策略組合</b><span class="hib"></span></div>';
+  h+='<div class="scr"><div class="cnt"><p class="opt-note">每個代號歸入一組，適用於帳本內全部歷史交易。自訂分組儲存在這台裝置。</p>';
+  S.strategyDefs.forEach(function(g,i){h+='<button type="button" class="card opt-row" onclick="openStrategySettings('+i+')"><b>'+esc(g.base)+' 策略</b>　'+esc(g.etfs.join('、'))+'<span class="opt-note">　編輯</span></button>'});
+  if(d.index>=0)h+='<button type="button" class="strategy-link" onclick="openStrategySettings()">＋ 新增組合</button>';
+  h+='<form class="card strategy-editor" onsubmit="event.preventDefault();saveStrategySettings(false)"><b>'+(d.index<0?'新增組合':'編輯組合')+'</b>';
+  h+='<label class="opt-label">美股現股代號<input class="inp" id="strategy-base" required autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="例如 TSLA" value="'+esc(d.base)+'" oninput="S.strategyDraft.base=this.value"></label>';
+  h+='<label class="opt-label">關聯 ETF 代號（多檔用逗號隔開）<input class="inp" id="strategy-etfs" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="例如 TSLL" value="'+esc(d.etfs)+'" oninput="S.strategyDraft.etfs=this.value"></label>';
+  h+='<label><input type="checkbox" id="strategy-options" '+(d.options?'checked':'')+' onchange="S.strategyDraft.options=this.checked">納入這些代號的期權</label>';
+  if(d.error)h+='<p class="opt-note" role="alert">'+esc(d.error)+'</p>';
+  h+='<div class="opt-buttons"><button class="bp" type="submit">儲存組合</button>'+(d.index>=0?'<button class="bs" type="button" onclick="saveStrategySettings(true)">移除分組</button>':'')+'</div></form></div></div>';
+  return h;
 }
 /* Which market a typed symbol belongs to: digits only (2330, 00878) = Taiwan, any letter = US.
    A half-typed number keeps the market already chosen, so typing "2" on 台股 doesn't flip it. */
@@ -2459,6 +2623,7 @@ function render(passive){try{
   }
   if(S.v==="health"){fin(renderHealth());return}
   if(S.v==="recon"&&S.recon){fin(reconPage());return}
+  if(S.v==="strategySettings"&&S.strategyDraft){fin(strategySettingsPage());return}
   if(S.v==="recovery"){fin(recoveryPage());return}
 
   /* === Position detail === */
@@ -2497,6 +2662,14 @@ function render(passive){try{
     h+=sr("每"+priceUnit+"持倉均價",holdingCostValue(pos,"basis"),"#fff")+sr("每"+priceUnit+"累計回本價",holdingCostValue(pos,"breakeven"),"#fff");
     h+='<details class="cost-help"><summary>兩種成本怎麼算？</summary><p>持倉均價是手上部位的平均買入成本，含買入手續費。累計回本價把同一標的歷次賣出的獲利從剩餘成本扣掉，虧損則加回，再除以剩餘'+(pos.tp==="crypto"?"枚數":"股數")+'。曾經賣光又買回時，前一次的賺賠也算在內。股息、期權、融資利息與未來賣出費用另計。</p>'+(pos.missingBuy?'<p>有賣出交易缺少對應的買入，可到「⋯ → 資料健檢」核對。</p>':'')+'</details>';
     h+=sr("持倉總成本",H(ps+f(pos.c)),"#fff");
+    if(pos.cur==="USD"&&pos.tp!=="crypto"){
+      var strategy=S.strategyDefs.find(function(d){return d.base===pos.s||d.etfs.includes(pos.s)});
+      if(strategy){
+        if(strategy.base===pos.s){var groupReport=strategyReport(strategy,pf);
+          h+=sr(groupReport.otherOpen?"現股參考成本（策略已實現）":"現股策略回本價",strategyReference(groupReport),"#fff")}
+        h+='<div style="padding:0 12px"><button type="button" class="strategy-link" onclick="openStrategyView(\''+strategy.base+'\')">查看 '+esc(strategy.base)+' 策略明細</button></div>';
+      }
+    }
     if(pos.db>0){h+=sr("融資餘額",H("-"+ps+f(pos.db)),"var(--purple)");
       h+=sr("持倉淨值",H(mV!=null?ps+f(mV-pos.db):"—"),"var(--purple)")}
     h+=sr("持倉未實現損益",H(u!=null?(u>=0?"+":"-")+ps+f(Math.abs(u)):"—"),pc)+sr("持倉報酬率",H(rt!=null?(rt>=0?"+":"")+fm(rt)+"%":"—"),pc);
@@ -2781,14 +2954,17 @@ function render(passive){try{
       h+='</div>';
 
       /* === HOLDINGS === */
-      var showBreakEven=S.costView==="breakeven",costLabel=showBreakEven?"累計回本價":"持倉均價";
-      if(pf.op.some(function(x){return !isHidden(x.s)})){
-        h+='<div class="hold-heading"><div class="section-label">Holdings · 持倉</div><div class="perf-tabs cost-switch" role="group" aria-label="持倉成本顯示方式">';
-        h+='<button type="button" aria-pressed="'+!showBreakEven+'" class="perf-tab '+(!showBreakEven?"on":"")+'" onclick="setHoldingCostView(\'basis\')">持倉均價</button>';
-        h+='<button type="button" aria-pressed="'+showBreakEven+'" class="perf-tab '+(showBreakEven?"on":"")+'" onclick="setHoldingCostView(\'breakeven\')">累計回本價</button></div></div>';
+      var showStrategies=S.costView==="strategy",showBreakEven=S.costView==="breakeven",costLabel=showBreakEven?"累計回本價":"持倉均價";
+      h+='<div class="hold-heading"><div class="section-label">Holdings · 持倉</div><div class="perf-tabs cost-switch" role="group" aria-label="持倉成本顯示方式">';
+      [["basis","持倉均價"],["breakeven","累計回本價"],["strategy","策略組合"]].forEach(function(choice){
+        var active=S.costView===choice[0];h+='<button type="button" aria-pressed="'+active+'" class="perf-tab '+(active?"on":"")+'" onclick="setHoldingCostView(\''+choice[0]+'\')">'+choice[1]+'</button>';
+      });
+      h+='</div></div>';
+      if(showStrategies)h+=strategyOverview(pf);
+      else if(pf.op.some(function(x){return !isHidden(x.s)})){
         h+='<p class="cost-note">'+(showBreakEven?"算進同一標的歷次賣出的賺賠，未來賣出費用另計。":"手上部位的平均買入成本，含買入手續費。")+'</p>';
-      }
-      var opsSorted=pf.op.slice().sort(function(a,b){var pa=gp(a.s),pb=gp(b.s);var va=toDisp(pa?pa*a.q*(a.cur==="TWD"?1000:1):a.c,a.cur),vb=toDisp(pb?pb*b.q*(b.cur==="TWD"?1000:1):b.c,b.cur);return vb-va});
+      }else h+='<p class="cost-note">目前沒有顯示中的現貨持倉。</p>';
+      var opsSorted=showStrategies?[]:pf.op.slice().sort(function(a,b){var pa=gp(a.s),pb=gp(b.s);var va=toDisp(pa?pa*a.q*(a.cur==="TWD"?1000:1):a.c,a.cur),vb=toDisp(pb?pb*b.q*(b.cur==="TWD"?1000:1):b.c,b.cur);return vb-va});
       for(var i=0;i<opsSorted.length;i++){var x=opsSorted[i];if(isHidden(x.s))continue;
         var p=gp(x.s),tw=x.cur==="TWD",ps=moneySign(x.cur),f=tw?fmTW:fm;
         var u=p?(p*(tw?1000:1)-x.avg)*x.q:null,rt=p?((p*(tw?1000:1)-x.avg)/x.avg)*100:null;

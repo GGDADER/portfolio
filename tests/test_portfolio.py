@@ -422,6 +422,138 @@ class PortfolioTests(unittest.TestCase):
             "COIN": ["$0.00004", "$0.00002"], "fifo": ["$17.00", "$11.00"]
         })
 
+    def seed_strategy(self):
+        p = self.page
+        p.wait_for_function("S.synced && !S.syncing && !S.pBusy && !S._syT")
+        p.evaluate("""() => {
+          const stock=(id,symbol,action,qty,price,fee,day)=>({id,symbol,action,qty,price,fee,
+            date:'2026-11-'+day,tm:'10:00',cur:'USD',type:'stock'});
+          const contract='OPT:DLEV:2026-11-20:C:60:100';
+          const rows=[stock('start','DEMO','buy',10,110,2,'01'),stock('sold','DEMO','sell',10,100,3,'02'),
+            stock('etf','DLEV','buy',20,50,1,'02'),stock('profit','DLEV','sell',20,60,2,'04'),
+            {...stock('wo',contract,'sell',1,.80,1,'05'),type:'option',effect:'open'},
+            {...stock('wc',contract,'buy',1,.40,1,'06'),type:'option',effect:'close'},
+            stock('back','DEMO','buy',10,102,2,'07')];
+          S.strategyDefs=DEFAULT_STRATEGIES.concat({base:'DEMO',etfs:['DLEV'],options:true});
+          sv(STRATEGY_KEY,S.strategyDefs);storeTrades(rows);
+          S.pr={DEMO:{p:110,at:Date.now()},DLEV:{p:60,at:Date.now()}};
+          sv(PK,S.pr);render();
+        }""")
+
+    def test_strategy_rotation_summary_detail_and_privacy(self):
+        self.seed_strategy()
+        p = self.page
+        spot = p.locator(".hold").filter(has_text="DEMO")
+        expect(spot.locator(".hold-cost")).to_have_text("持倉均價 $102.20")
+        original = p.evaluate("JSON.stringify(S.tr)")
+        spot.click()
+        expect(p.locator(".sr").filter(has_text="每股累計回本價")).to_contain_text("$112.70")
+        expect(p.locator(".sr").filter(has_text="現股策略回本價")).to_contain_text("US$89.20")
+        p.get_by_role("button", name="查看 DEMO 策略明細").click()
+        card = p.locator("#strategy-DEMO")
+        expect(card.locator(".strategy-total")).to_contain_text("+US$208.00")
+        expect(card).to_contain_text("DEMO 持倉均價 $102.20")
+        expect(card.locator(".strategy-pair")).to_contain_text("+US$130.00")
+        expect(card.locator(".strategy-pair")).to_contain_text("+US$78.00")
+        expect(card.locator("table")).to_be_visible()
+        for label, value in [("DEMO 現股","−US$105.00"), ("DLEV ETF","+US$197.00"), ("DLEV 期權","+US$38.00")]:
+            expect(card.get_by_role("row").filter(has_text=label)).to_contain_text(value)
+        self.assertTrue(card.evaluate("""el=>[...el.querySelectorAll('th,td,button,b')].every(n=>{
+            const r=n.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth
+        })"""))
+        if os.getenv("SCREENSHOT_DIR"):
+            out = Path(os.environ["SCREENSHOT_DIR"])
+            out.mkdir(parents=True, exist_ok=True)
+            card.evaluate("el=>el.scrollIntoView({block:'center'})")
+            p.screenshot(path=out / f"strategy-{self.browser.browser_type.name}-{p.viewport_size['width']}.png")
+        self.assertEqual(p.evaluate("JSON.stringify(S.tr)"), original)
+        p.get_by_title("隱藏金額").click()
+        expect(card.locator(".strategy-total .blur")).to_have_count(1)
+        expect(card.locator(".strategy-reference .blur")).to_have_count(1)
+        expect(card.locator("table .blur")).to_have_count(6)
+        p.reload()
+        expect(p.get_by_role("button", name="策略組合", exact=True)).to_have_attribute("aria-pressed","true")
+        expect(card.locator(".strategy-reference")).to_contain_text("US$89.20")
+        p.get_by_role("button", name="持倉均價", exact=True).click()
+        expect(spot.locator(".hold-cost")).to_have_text("持倉均價 $102.20")
+
+    def test_strategy_open_exposure_expiry_and_incomplete_positions(self):
+        self.seed_strategy()
+        result = self.page.evaluate("""() => {
+          const book=S.tr,prices=S.pr,def=S.strategyDefs.at(-1),open=book.find(t=>t.id==='wo');
+          function summary(rows,d=def){
+            S.tr=rows;
+            const r=strategyReport(d,calc());
+            return [r.realized,r.unrealized,r.total,r.reference,r.otherOpen,r.issue,r.estimated];
+          }
+          try{
+            const shifted=book.filter(t=>['start','sold','etf'].includes(t.id));
+            const noClose=book.filter(t=>t.id!=='wc');
+            const partial=book.map(t=>t.id==='wo'?{...t,qty:2,fee:2}:t);
+            const expiry={...open,id:'expire',action:'buy',effect:'expire',price:0,fee:0,date:'2026-11-20'};
+            const unsettled=noClose.map(t=>t.id==='wo'?{...t,symbol:'OPT:DLEV:2026-11-17:C:60:100'}:t);
+            const rootOption={...open,symbol:'OPT:DEMO:2026-11-18:P:95:100',action:'buy',price:.4};
+            const longClose={...rootOption,action:'sell',effect:'close',price:.5,date:'2026-11-09'};
+            const fallback=summary(noClose);
+            S.pr={...prices,[open.symbol]:{p:.60,at:Date.now(),src:'option-manual'}};
+            const out={fallback,etfOnly:summary(shifted),openCall:summary(noClose),partial:summary(partial),
+              expired:summary(partial.concat(expiry)),optionOnly:summary([open]),
+              flat:summary(book.filter(t=>t.id!=='back')),noOptions:summary(book,{...def,options:false}),
+              unsettled:summary(unsettled),
+              more:summary(book.concat({...rootOption,id:'lp'},{...longClose,id:'lc'},
+                {...open,symbol:'OPT:OTHER:2026-11-18:C:20:100',id:'outside'})),
+              buyMissing:summary(book.filter(t=>t.id!=='etf')),
+              openMissing:summary(book.filter(t=>t.id!=='wo')),
+              loss:summary(book.filter(t=>['start','sold','back'].includes(t.id)))};
+            S.pr={};out.priceMissing=summary(book);
+            S.hiddenSyms=['DLEV'];out.hidden=summary(book);
+            return out;
+          }finally{S.tr=book;S.pr=prices;S.hiddenSyms=[]}
+        }""")
+        self.assertEqual(result["fallback"], [92,77,169,93,True,"",True])
+        self.assertEqual(result["etfOnly"], [-105,199,94,None,True,"",False])
+        self.assertEqual(result["openCall"], [92,97,189,93,True,"",False])
+        self.assertEqual(result["partial"], [130,97,227,89.2,True,"",False])
+        self.assertEqual(result["expired"], [209,78,287,81.3,False,"",False])
+        self.assertEqual(result["optionOnly"], [0,19,19,None,True,"",False])
+        self.assertEqual(result["flat"], [130,0,130,None,False,"",False])
+        self.assertEqual(result["unsettled"], [92,None,None,None,True,"",False])
+        self.assertEqual(result["noOptions"][:4], [92,78,170,93])
+        self.assertEqual(result["more"][:4], [138,78,216,88.4])
+        self.assertEqual(result["loss"][:4], [-105,78,-27,112.7])
+        self.assertEqual(result["priceMissing"][:4], [130,None,None,89.2])
+        for name in ["buyMissing","openMissing","hidden"]:
+            self.assertEqual(result[name][:4], [None,None,None,None])
+            self.assertTrue(result[name][5])
+
+    def test_custom_strategy_settings_preserve_ledger(self):
+        self.seed_strategy()
+        p = self.page
+        original = p.evaluate("JSON.stringify(S.tr)")
+        p.get_by_role("button",name="策略組合",exact=True).click()
+        p.get_by_role("button",name="管理組合",exact=True).click()
+        p.get_by_role("button",name="DEMO 策略",exact=False).click()
+        p.get_by_label("納入這些代號的期權").uncheck()
+        p.get_by_role("button",name="儲存組合").click()
+        expect(p.locator("#strategy-DEMO .strategy-reference")).to_contain_text("US$93.00")
+        p.get_by_role("button",name="管理組合",exact=True).click()
+        p.locator("#strategy-base").fill("other")
+        p.locator("#strategy-etfs").fill("dlev")
+        p.get_by_role("button",name="儲存組合").click()
+        expect(p.get_by_role("alert")).to_contain_text("DLEV 已屬於其他組合")
+        p.locator("#strategy-etfs").fill("otwo， oplus")
+        p.get_by_role("button",name="儲存組合").click()
+        p.reload()
+        self.assertEqual(p.evaluate("S.strategyDefs.at(-1)"),dict(base="OTHER",etfs=["OTWO","OPLUS"],options=True))
+        expect(p.locator("#strategy-DEMO .strategy-reference")).to_contain_text("US$93.00")
+        p.get_by_role("button",name="管理組合",exact=True).click()
+        p.get_by_role("button",name="OTHER 策略",exact=False).click()
+        p.once("dialog", lambda dialog: dialog.accept())
+        p.get_by_role("button",name="移除分組").click()
+        self.assertFalse(p.evaluate("S.strategyDefs.some(d=>d.base==='OTHER')"))
+        self.assertEqual(p.evaluate("JSON.stringify(S.tr)"), original)
+        self.assertEqual(p.evaluate("S.strategyDefs.slice(0,2).map(d=>[d.base,...d.etfs])"),[["TSLA","TSLL"],["GOOGL","GGLL"]])
+
     def test_trade_search(self):
         p = self.page
         p.evaluate("""storeTrades(S.tr.concat({...S.tr[0],id:'tw',symbol:'2330',cur:'TWD'}));render()""")
