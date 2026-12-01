@@ -130,6 +130,13 @@ html,body{font-family:-apple-system,'SF Pro Display','Noto Sans TC',system-ui,sa
 .cost-help{padding:10px 16px;color:var(--muted);font-size:12px;line-height:1.6}
 .cost-help summary{cursor:pointer;color:var(--text)}
 .cost-help p{margin-top:6px}
+.lot-choice{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;padding:9px 12px;margin-bottom:6px;border:1px solid var(--border);border-radius:12px;background:transparent;color:var(--text);text-align:left;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.lot-choice[aria-pressed=true]{border-color:var(--up);background:var(--up-soft)}
+.lot-check{display:grid;place-items:center;flex:none;width:24px;height:24px;border:1.5px solid var(--border2);border-radius:7px;color:var(--up)}
+.lot-choice[aria-pressed=true] .lot-check{border-color:var(--up)}
+.lot-choice small{display:block;margin-top:2px;color:var(--muted);font-size:11px;font-weight:400}
+.lot-count{margin-left:auto;text-align:right}
+.lot-summary{display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px 10px;margin:9px 2px;color:var(--muted);font-size:12px}
 .strategy-toolbar,.strategy-title,.strategy-reference{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .strategy-toolbar{margin:6px 0 12px}
 .strategy-toolbar .cost-note{margin:0;flex:1}
@@ -223,7 +230,7 @@ html,body{font-family:-apple-system,'SF Pro Display','Noto Sans TC',system-ui,sa
 /* ============================================================
    ===============  設定區（要改參數改這裡）  ==================
    ============================================================ */
-var APP_VER="v10.9";        /* 本檔版本，改動時請一併更新 */
+var APP_VER="v10.10";       /* 本檔版本，改動時請一併更新 */
 var GAS_VER="v13";         /* 需搭配的 Apps Script 版本（?action=ping 可驗證）*/
 
 /* 網路逾時與輪詢間隔（毫秒）。任何一次「更新報價」都不會超過 REFRESH_TIMEOUT_MS，
@@ -721,7 +728,7 @@ function importApply(){
   }));
   if(recover&&add.length){
     var active=new Set(next.map(function(t){return t.id}));
-    /* The server keeps its own insertion order. Preserve FIFO for restored
+    /* The server keeps its own insertion order. Preserve replay order for restored
        transactions tied on date, time, symbol and side across both devices. */
     var restoredGroups=new Set(),counts=new Map(),order=new Map();
     function group(t){return t.symbol+"|"+dtKey(t)+"|"+t.action}
@@ -866,34 +873,78 @@ function optionBook(trades,prices){
   return {groups:groups,closed:closed,issues:issues,value:value,basis:basis,cash:cash,unrealized:value-basis};
 }
 
-function calc(){
-  var p={},cl=[];
-  var sorted=S.tr.filter(function(t){return t.type!=="option"}).sort(trCmp);
-  for(var i=0;i<sorted.length;i++){var t=sorted[i];if(!t.symbol)continue;
-    var tw=t.cur==="TWD",mul=tw?1000:1,gross=t.price*t.qty*mul,fee=trFee(t);
-    if(!p[t.symbol])p[t.symbol]={s:t.symbol,tp:t.type,cur:t.cur||"USD",q:0,c:0,bs:[],realized:0,missingBuy:false};var P=p[t.symbol];
+/* Correct a half-cent only within the rounding error of subtracting two money
+   amounts. Keep genuine fractional costs until the amount is displayed. */
+function spotProfit(proceeds,cost){
+  var profit=proceeds-cost,halfCent=Math.round(profit*200)/200;
+  return Math.abs(profit-halfCent)<=Number.EPSILON*(Math.abs(proceeds)+Math.abs(cost))?halfCent:profit;
+}
+
+/* Mutates only the replay's working lots. Taking the same fraction from every
+   remaining lot charges its weighted average and preserves its acquisition date. */
+function matchSpotSale(lots,t){
+  var qty=+t.qty,left=qty,fee=trFee(t),cost=0,selectedQty=0,averageQty=0,matches=[],missing=[];
+  function record(lot,take,selected){
+    var basis=take*lot.p;
+    cost+=basis;
+    matches.push({id:lot.id,qty:take,cost:basis,buyPrice:lot.op,date:lot.d,bts:lot.ts,selected:selected});
+  }
+  for(var id of new Set(Array.isArray(t.lots)?t.lots.map(String):[])){
+    if(left<=0)break;
+    var lot=lots.find(function(b){return String(b.id)===id&&b.r>0});
+    if(!lot){missing.push(id);continue}
+    var sameQty=Math.abs(left-lot.r)<=Number.EPSILON*qty*8;
+    var take=sameQty?lot.r:Math.min(left,lot.r);
+    record(lot,take,true);
+    lot.r-=take;left=sameQty?0:left-take;selectedQty+=take;
+  }
+  if(left>0){
+    var available=lots.reduce(function(sum,b){return sum+b.r},0);
+    if(available>0){
+      var exhausted=left>=available||available-left<=Number.EPSILON*Math.max(left,available)*4;
+      averageQty=Math.min(left,available);
+      var fraction=exhausted?1:averageQty/available,kept=exhausted?0:(available-averageQty)/available;
+      lots.forEach(function(b){
+        if(b.r<=0)return;
+        record(b,b.r*fraction,false);
+        b.r*=kept;
+      });
+      left-=averageQty;
+    }
+  }
+  var matched=qty-left,share=qty>0?matched/qty:0;
+  return {id:t.id,s:t.symbol,cur:t.cur||"USD",qty:qty,price:+t.price,date:t.date||"",tm:t.tm||"",ts:tsOf(t),
+    pnl:spotProfit((trGross(t)-fee)*share,cost),cb:cost,fee:fee,matches:matches,
+    selectedQty:selectedQty,averageQty:averageQty,um:left>Math.max(QE,Number.EPSILON*qty*8)?left:0,lm:missing.length?missing:null};
+}
+function spotSaleMethod(sale){
+  if(sale.selectedQty>0)return sale.averageQty>0?"指定批次＋持倉均價":"指定批次";
+  return sale.averageQty>0?"持倉均價":"待補買入紀錄";
+}
+function spotBook(trades){
+  var p=Object.create(null),cl=[];
+  trades.sort(trCmp).forEach(function(t){
+    if(!t.symbol)return;
+    var P=p[t.symbol];
+    if(!P)P=p[t.symbol]={s:t.symbol,tp:t.type,cur:t.cur||"USD",q:0,c:0,bs:[],realized:0,missingBuy:false};
     if(t.action==="buy"){
-      /* Fees are capitalised into the basis on a buy and netted off proceeds on a sell.
-         `p` therefore carries the fee-loaded unit cost while `op` keeps the raw price for
-         display, so every existing pnl formula keeps working untouched. `m` is the
-         borrowed principal per unit — zero unless this lot was bought on margin. */
-      var cost=gross+fee,unit=t.qty>0?cost/t.qty:0;
-      P.q+=t.qty;P.c+=cost;
-      P.bs.push({id:t.id,p:unit,r:t.qty,op:t.price,d:dtLabel(t),m:isMargin(t)?unit:0,ts:tsOf(t)})}
-    else{var r=t.qty,cb=0,matches=[],lm=null;
-      if(t.lots&&t.lots.length){
-        for(var li=0;li<t.lots.length&&r>QE;li++){var b=null;for(var bi=0;bi<P.bs.length;bi++){if(P.bs[bi].id===t.lots[li]&&P.bs[bi].r>QE){b=P.bs[bi];break}}if(!b){(lm||(lm=[])).push(t.lots[li]);continue}var k=Math.min(r,b.r);cb+=k*b.p;matches.push({buyPrice:b.op,qty:k,cost:k*b.p,date:b.d,bts:b.ts});r-=k;b.r-=k}
-        var nbs=[];for(var bi2=0;bi2<P.bs.length;bi2++){if(P.bs[bi2].r>QE)nbs.push(P.bs[bi2])}P.bs=nbs}
-      while(r>QE&&P.bs.length){var b2=P.bs[0],k2=Math.min(r,b2.r);cb+=k2*b2.p;matches.push({buyPrice:b2.op,qty:k2,cost:k2*b2.p,date:b2.d,bts:b2.ts});r-=k2;b2.r-=k2;if(b2.r<=QE)P.bs.shift()}
-      /* Oversell: shares sold that no open lot can cover (a missing buy, or a buy dated
-         after the sell). They used to be booked at zero cost, silently inflating realised
-         P&L. Now only the matched part is booked and the shortfall is flagged as um. */
-      var um=r>QE?r:0,mq=t.qty-um,mr=t.qty>0?mq/t.qty:0;
-      P.q-=mq;P.c-=cb;
-      var pnl=gross*mr-fee*mr-cb;
-      P.realized+=pnl;
-      if(um>0)P.missingBuy=true;
-      cl.push({id:t.id,s:t.symbol,cur:t.cur||"USD",pnl:pnl,qty:t.qty,price:t.price,date:t.date||"",tm:t.tm||"",cb:cb,fee:fee,matches:matches,um:um,ts:tsOf(t),lm:lm})}}
+      var cost=trGross(t)+trFee(t),qty=+t.qty,unit=cost/qty;
+      P.q+=qty;P.c+=cost;
+      P.bs.push({id:t.id,p:unit,r:qty,op:+t.price,d:dtLabel(t),m:isMargin(t)?unit:0,ts:tsOf(t)});
+    }else{
+      var sale=matchSpotSale(P.bs,t);
+      P.bs=P.bs.filter(function(b){return b.r>0});
+      P.q=0;P.c=0;
+      P.bs.forEach(function(b){P.q+=b.r;P.c+=b.r*b.p});
+      P.realized+=sale.pnl;
+      if(sale.um>0)P.missingBuy=true;
+      cl.push(sale);
+    }
+  });
+  return {bySymbol:p,closed:cl};
+}
+function calc(){
+  var spot=spotBook(S.tr.filter(function(t){return t.type!=="option"})),p=spot.bySymbol;
   var op=[];
   for(var k in p){if(p[k].q>QE){
     /* Margin debt is DERIVED from the lots still open, never accumulated as trades are
@@ -901,7 +952,7 @@ function calc(){
     var P2=p[k],db=0;for(var bi3=0;bi3<P2.bs.length;bi3++)db+=P2.bs[bi3].r*P2.bs[bi3].m;
     op.push({s:P2.s,tp:P2.tp,cur:P2.cur,q:P2.q,avg:P2.c/P2.q,c:P2.c,db:db,lots:P2.bs,realized:P2.realized,missingBuy:P2.missingBuy})}}
   var options=optionBook(S.tr,S.pr);
-  return{op:op,cl:cl.concat(options.closed),options:options,spotBySymbol:p};
+  return{op:op,cl:spot.closed.concat(options.closed),options:options,spotBySymbol:p};
 }
 
 /* Every network call gets a hard deadline. Without one a single stalled request (mobile
@@ -1623,59 +1674,56 @@ function deletePosition(sym){var ids=S.tr.filter(function(t){return t.symbol===s
 function quickTrade(sym,act){S.ed=null;initF();F.symbol=sym;F.action=act;setFormMarket(symCur(sym,"USD"));var qp=gp(sym);if(qp)F.price=qp;recalcFormFee();set({v:"form"})}
 function findTr(id){for(var i=0;i<S.tr.length;i++){if(S.tr[i].id===id)return S.tr[i]}return null}
 
-/* Remaining open buy lots for a symbol, replaying all other trades' matching up to a date */
+/* When editing a sale, its original place breaks ties with other sales in
+   the same minute, exactly as it does when the edited row is saved. */
 function openLots(sym,excludeId,uptoDate){
-  var out=[],trs=S.tr.slice().sort(trCmp);
-  for(var i=0;i<trs.length;i++){var t=trs[i];if(!t||t.symbol!==sym)continue;if(excludeId&&t.id===excludeId)continue;if(uptoDate&&dtKey(t)>uptoDate)continue;
-    if(t.action==="buy"){
-      /* p is the fee-loaded cost per SHARE so the sell picker's estimate agrees with
-         what calc() will actually book; raw keeps the untouched price for display. */
-      var mul=(t.cur==="TWD")?1000:1,g=t.price*t.qty*mul,fe=trFee(t);
-      var ups=(t.qty>0)?((g+fe)/(t.qty*mul)):t.price;
-      out.push({id:t.id,p:ups,r:t.qty,d:dtLabel(t),raw:t.price,m:isMargin(t)})}
-    else{var r=t.qty;
-      if(t.lots&&t.lots.length){for(var li=0;li<t.lots.length&&r>QE;li++){for(var bi=0;bi<out.length;bi++){if(out[bi].id===t.lots[li]&&out[bi].r>QE){var k=Math.min(r,out[bi].r);out[bi].r-=k;r-=k;break}}}
-        var no=[];for(var bi2=0;bi2<out.length;bi2++){if(out[bi2].r>QE)no.push(out[bi2])}out=no}
-      var ix=0;while(r>QE&&ix<out.length){var k2=Math.min(r,out[ix].r);out[ix].r-=k2;r-=k2;if(out[ix].r<=QE)out.splice(ix,1)}
-    }}
-  return out}
-function toggleLot(id){readF();if(!F.lots)F.lots=[];var ix=F.lots.indexOf(id);if(ix>=0)F.lots.splice(ix,1);else F.lots.push(id);
-  var sym=formSymbol(),ls=openLots(sym,F.id||null,F.date+" "+(F.tm||"00:00")),tot=0;
-  for(var i=0;i<F.lots.length;i++){for(var j=0;j<ls.length;j++){if(ls[j].id===F.lots[i]){tot+=ls[j].r;break}}}
-  if(F.lots.length>0){F.qty=Math.round(tot*1e6)/1e6;tot=F.qty;var qEl=document.getElementById("f_q");if(qEl)qEl.value=tot}
-  updTot()}
+  var index=S.tr.findIndex(function(t){return t.id===excludeId});
+  var cutoff=uptoDate&&{date:uptoDate.slice(0,10),tm:uptoDate.slice(11),action:"sell",
+    fifoOrder:index>=0?S.tr[index].fifoOrder:null};
+  var trades=S.tr.filter(function(t,i){
+    if(t.type==="option"||t.symbol!==sym||i===index)return false;
+    if(!cutoff)return true;
+    var order=trCmp(t,cutoff);
+    return order<0||(order===0&&(index<0||i<index));
+  });
+  var pos=spotBook(trades).bySymbol[sym];
+  return pos?pos.bs:[];
+}
+function toggleLot(id){
+  readF();
+  var ix=F.lots.indexOf(id);
+  if(ix>=0)F.lots.splice(ix,1);else F.lots.push(id);
+  if(F.lots.length){
+    var lots=openLots(formSymbol(),F.id||null,F.date+" "+(F.tm||"00:00"));
+    var total=lots.reduce(function(sum,b){return sum+(F.lots.includes(String(b.id))?b.r:0)},0);
+    F.qty=Number(total.toPrecision(15));document.getElementById("f_q").value=F.qty;
+  }
+  updTot();
+}
 function buildLotsHtml(){
   if(F.action!=="sell"||!F.symbol)return"";
-  var sym=formSymbol();
-  var ls=openLots(sym,F.id||null,F.date+" "+(F.tm||"00:00"));
-  if(!ls.length)return'<div style="font-size:11px;color:var(--dim);margin-bottom:14px">💡 '+esc(sym)+' 目前沒有可平倉的買入批次</div>';
-  if(!F.lots)F.lots=[];
-  var avail={};for(var i=0;i<ls.length;i++)avail[ls[i].id]=1;
-  var keep=[];for(var i=0;i<F.lots.length;i++){if(avail[F.lots[i]])keep.push(F.lots[i])}F.lots=keep;
-  var tw=F.cur==="TWD",ps=moneySign(F.cur),mul=tw?1000:1,f=tw?fmTW:fm,un=tw?"張":"股";
-  var need=+F.qty||0,price=+F.price||0,sellFee=fFee();
-  var take={},r=need;
-  for(var i=0;i<F.lots.length&&r>0;i++){for(var j=0;j<ls.length;j++){if(ls[j].id===F.lots[i]){var k=Math.min(r,ls[j].r);take[ls[j].id]=k;r-=k;break}}}
-  var fifo={},r2=r;
-  for(var j=0;j<ls.length&&r2>0;j++){var remq=ls[j].r-(take[ls[j].id]||0);if(remq<=0)continue;var k2=Math.min(r2,remq);fifo[ls[j].id]=k2;r2-=k2}
-  var est=0,selQ=0,fifoQ=0;
-  for(var j=0;j<ls.length;j++){var tk0=take[ls[j].id]||0,fk0=fifo[ls[j].id]||0;selQ+=tk0;fifoQ+=fk0;if(price>0)est+=(price-ls[j].p)*(tk0+fk0)*mul}
-  /* ls[].p already carries the BUY fee; subtract the share of the SELL fee that applies to
-     the quantity actually matched, so the estimate equals what calc() will book. */
-  if(price>0&&need>0&&sellFee>0)est-=sellFee*((selQ+fifoQ)/need);
-  var h='<div style="font-size:11px;font-weight:700;color:var(--muted);margin-bottom:7px;letter-spacing:0.5px">平倉批次（點選指定順序，未選部分依 FIFO）</div>';
-  for(var j=0;j<ls.length;j++){var L=ls[j],sel=F.lots.indexOf(L.id),on=sel>=0,tk=take[L.id]||0,fk=fifo[L.id]||0;
-    h+='<div onclick="toggleLot(\''+L.id+'\')" style="display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid '+(on?"var(--up)":"var(--border)")+';border-radius:12px;margin-bottom:6px;cursor:pointer;background:'+(on?"var(--up-soft)":"transparent")+'">';
-    h+='<div style="width:24px;height:24px;border-radius:7px;border:1.5px solid '+(on?"var(--up)":"var(--border2)")+';display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;color:var(--up);flex-shrink:0">'+(on?(sel+1):"")+'</div>';
-    h+='<div style="flex:1;min-width:0"><div style="font-weight:700;font-size:13px">成本 @'+ps+fmP(L.p,tw)+(L.m?' <span class="badge mgn-bg">融</span>':'')+'</div><div style="font-size:10px;color:var(--muted);margin-top:1px">'+L.d+'</div></div>';
-    h+='<div style="text-align:right;flex-shrink:0"><div style="font-size:12px;font-weight:700">剩 '+fmQ(L.r)+' '+un+'</div>'+((tk||fk)?'<div style="font-size:10px;color:'+(tk?"var(--up)":"var(--dim)")+'">配 '+fmQ(tk+fk)+' '+un+(tk?"":" (FIFO)")+'</div>':"")+'</div>';
-    h+='</div>'}
-  if(need>0){
-    var estCol=est>=0?"var(--up)":"var(--down)";
-    h+='<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 4px 2px;font-size:11px;color:var(--muted)"><span>指定 '+fmQ(selQ)+' '+un+(fifoQ>0?' · FIFO '+fmQ(fifoQ)+' '+un:'')+(r2>0?' · <span style="color:var(--down)">缺 '+fmQ(r2)+' '+un+'</span>':'')+'</span>'+(price>0?'<span>預估已實現 <b style="color:'+estCol+'">'+(est>=0?"+":"-")+ps+f(Math.abs(est))+'</b></span>':'')+'</div>';
+  var sym=formSymbol(),ls=openLots(sym,F.id||null,F.date+" "+(F.tm||"00:00"));
+  if(!ls.length)return'<p class="opt-note">'+esc(sym)+' 在這個時間沒有可平倉的買入批次。</p>';
+  var avail=new Set(ls.map(function(b){return String(b.id)}));
+  F.lots=(F.lots||[]).map(String).filter(function(id){return avail.has(id)});
+  var tw=F.cur==="TWD",ps=moneySign(F.cur),mul=tw?1000:1,f=tw?fmTW:fm,un=tw?"張":F.type==="crypto"?"枚":"股";
+  var sale=matchSpotSale(ls.map(function(b){return Object.assign({},b)}),
+    {qty:+F.qty||0,price:+F.price||0,cur:F.cur,fee:fFee(),lots:F.lots});
+  var allocation=new Map(sale.matches.map(function(m){return [m.id,m]}));
+  var h='<b style="font-size:13px">平倉批次（選填）</b><p class="opt-note">未選批次時，按賣出前的持倉均價計算。指定的批次不足時，其餘數量按剩餘持倉均價計算。</p>';
+  for(var b of ls){
+    var sel=F.lots.indexOf(String(b.id)),m=allocation.get(b.id);
+    h+='<button type="button" class="lot-choice" data-lot="'+esc(String(b.id))+'" aria-pressed="'+(sel>=0)+'" onclick="toggleLot(this.dataset.lot)">';
+    h+='<span class="lot-check" aria-hidden="true">'+(sel>=0?sel+1:"")+'</span><span>成本 @'+holdingPrice(b.p/mul,F.cur)+(b.m?' <span class="badge mgn-bg">融</span>':'')+'<small>'+esc(b.d)+'</small></span>';
+    h+='<span class="lot-count">剩 '+fmQ(b.r)+' '+un+(m?'<small>'+(m.selected?'指定':'均價分攤')+' '+fmQ(m.qty)+' '+un+'</small>':'')+'</span></button>';
   }
-  h+='<div style="height:8px"></div>';
-  return h}
+  if(sale.qty>0){
+    h+='<div class="lot-summary"><span>'+spotSaleMethod(sale)+(sale.um>0?' · 缺 '+fmQ(sale.um)+' '+un:'')+'</span>';
+    if(sale.price>0&&sale.matches.length)h+='<span>預估已實現 <b style="color:'+(sale.pnl>=0?'var(--up)':'var(--down)')+'">'+(sale.pnl>=0?'+':'-')+ps+f(Math.abs(sale.pnl))+'</b></span>';
+    h+='</div>';
+  }
+  return h;
+}
 
 /* ------------------------------------------------------------------ v10 helpers */
 /* Per-share prices. Taiwan quotes move in 0.01-0.5 steps, so they keep up to two decimals
@@ -1869,10 +1917,10 @@ function pickSym(sym){readF();F.symbol=sym;setFormMarket(symCur(sym,"USD"));reca
    Left: the latest quote, one tap copies it into 價格. Right: for a sale, how many shares (張)
    are open at the trade's own date and time -- one tap sells them all; selling more than that
    is still allowed (the record may be incomplete), just flagged. For a buy: what is held. */
-function openQty(sym){var ls=openLots(sym,F.id||null,F.date+" "+(F.tm||"00:00")),t=0,i;for(i=0;i<ls.length;i++)t+=ls[i].r;return Math.round(t*1e6)/1e6}
+function openQty(sym){var ls=openLots(sym,F.id||null,F.date+" "+(F.tm||"00:00")),t=0,i;for(i=0;i<ls.length;i++)t+=ls[i].r;return Number(t.toPrecision(15))}
 function fHintHtml(){
   var sym=formSymbol();if(!sym)return'<div style="height:4px"></div>';
-  var tw=F.cur==="TWD",ps=moneySign(F.cur),un=tw?"張":"股",L="",R="";
+  var tw=F.cur==="TWD",ps=moneySign(F.cur),un=tw?"張":F.type==="crypto"?"枚":"股",L="",R="";
   var q=gp(sym);
   if(q){L='現價 '+ps+fmP(q,tw);if(Math.abs((+F.price||0)-q)>1e-9)L+='<button class="flink" onclick="useQuote()">帶入</button>'}
   var have=openQty(sym),need=+F.qty||0;
@@ -2212,11 +2260,10 @@ function healthReport(){
   for(i=0;i<pf.cl.length;i++){var c=pf.cl[i];if(c.um>QE&&sy[c.s]){sy[c.s].um+=c.um;sy[c.s].iss++;
     iss.push({lv:0,s:c.s,id:c.id,msg:dtLabel(c)+" 賣出 "+fmQ(c.qty)+" 股，其中 "+fmQ(c.um)+" 股找不到可配對的買入 → 可能缺少買入紀錄，或買入日期/時間晚於賣出"})}}
   for(i=0;i<pf.op.length;i++){if(sy[pf.op[i].s])sy[pf.op[i].s].held=pf.op[i].q}
-  /* A hand-picked lot that was not open at the moment of the sale (deleted, bought later, or
-     already used up) silently falls back to FIFO -- which can match a much older lot. */
+  /* Flag requested lots that were unavailable at the time of the sale. */
   for(i=0;i<pf.cl.length;i++){var c1=pf.cl[i],st1=byId[c1.id];if(!c1.lm||!c1.lm.length||!st1)continue;
     var gone=false;for(var li=0;li<c1.lm.length;li++){var bt=byId[c1.lm[li]];if(!bt||bt.symbol!==st1.symbol)gone=true}
-    iss.push({lv:1,s:c1.s,id:c1.id,lot:true,msg:(gone?"指定的平倉批次已被刪除":"指定的平倉批次在賣出當時還沒買入（或已被別筆賣出用完）")+"，這筆改依 FIFO 配對："+trDesc(st1)});
+    iss.push({lv:1,s:c1.s,id:c1.id,lot:true,msg:(gone?"指定的平倉批次已被刪除":"指定的平倉批次在賣出當時還沒買入，或已用完")+"。未指定到的數量按當時可用持倉的均價計算。"+trDesc(st1)});
     if(sy[c1.s])sy[c1.s].iss++}
   /* Both problems are typical of the old UTC default date: a sale typed in before 08:00 got
      the previous day's date. Offer the +1 day fix only when replaying proves it resolves it. */
@@ -2660,7 +2707,7 @@ function render(passive){try{
     if(dayChg!=null)h+=sr("今日漲跌",H((dayChg>=0?"+":"-")+ps+fmP(Math.abs(dayChg),tw)+" ("+(dayPct>=0?"+":"")+fm(dayPct)+"%)"),dcCol);
     h+=sr("當前市值",H(mV!=null?ps+f(mV):"—"),"var(--blue)");
     h+=sr("每"+priceUnit+"持倉均價",holdingCostValue(pos,"basis"),"#fff")+sr("每"+priceUnit+"累計回本價",holdingCostValue(pos,"breakeven"),"#fff");
-    h+='<details class="cost-help"><summary>兩種成本怎麼算？</summary><p>持倉均價是手上部位的平均買入成本，含買入手續費。累計回本價把同一標的歷次賣出的獲利從剩餘成本扣掉，虧損則加回，再除以剩餘'+(pos.tp==="crypto"?"枚數":"股數")+'。曾經賣光又買回時，前一次的賺賠也算在內。股息、期權、融資利息與未來賣出費用另計。</p>'+(pos.missingBuy?'<p>有賣出交易缺少對應的買入，可到「⋯ → 資料健檢」核對。</p>':'')+'</details>';
+    h+='<details class="cost-help"><summary>兩種成本怎麼算？</summary><p>持倉均價是剩餘買入總成本除以持有數量，含買入手續費。未指定批次的賣出按當時的持倉均價計算，各批依剩餘數量比例分攤。</p><p>累計回本價把同一標的歷次賣出的獲利從剩餘成本扣掉，虧損則加回，再除以剩餘'+(pos.tp==="crypto"?"枚數":"股數")+'。曾經賣光又買回時，前一次的賺賠也算在內。股息、期權、融資利息與未來賣出費用另計。</p>'+(pos.missingBuy?'<p>有賣出交易缺少對應的買入，可到「⋯ → 資料健檢」核對。</p>':'')+'</details>';
     h+=sr("持倉總成本",H(ps+f(pos.c)),"#fff");
     if(pos.cur==="USD"&&pos.tp!=="crypto"){
       var strategy=S.strategyDefs.find(function(d){return d.base===pos.s||d.etfs.includes(pos.s)});
@@ -2689,26 +2736,23 @@ function render(passive){try{
     }
     if(pAt)h+=sr("更新時間",new Date(pAt).toLocaleString("zh-TW"),"#fff");
     h+='</div><div class="section-label">交易紀錄（點擊編輯）</div>';
-    /* Replay matching while keeping every buy lot's record, so each buy row can report
-       its真 state: untouched / partially closed / fully closed. Selected lots consume first,
-       then FIFO over whatever is left, mirroring calc(). */
-    var mulD=tw?1000:1,tp={},rec={},lq=[];
-    for(var i=0;i<st.length;i++){var t=st[i];
-      /* px is the fee-loaded cost per share so each lot's P/L already nets its buy fee,
-         matching what calc() books; the row still displays the raw traded price. */
-      if(t.action==="buy"){var gB=t.price*t.qty*mulD,feB=trFee(t);
-        rec[t.id]={qty:t.qty,rem:t.qty,px:(t.qty>0?((gB+feB)/(t.qty*mulD)):t.price),rz:0,mg:isMargin(t)};lq.push(t.id)}
-      else{var rq=t.qty,cb2=0,R,feS=trFee(t);
-        if(t.lots&&t.lots.length){for(var li=0;li<t.lots.length&&rq>QE;li++){R=rec[t.lots[li]];if(!R||R.rem<=QE)continue;
-          var kk=Math.min(rq,R.rem);cb2+=kk*R.px;R.rem-=kk;R.rz+=(t.price-R.px)*kk*mulD;rq-=kk}}
-        for(var qi=0;qi<lq.length&&rq>QE;qi++){R=rec[lq[qi]];if(!R||R.rem<=QE)continue;
-          var k2=Math.min(rq,R.rem);cb2+=k2*R.px;R.rem-=k2;R.rz+=(t.price-R.px)*k2*mulD;rq-=k2}
-        cb2*=mulD;var umS=rq>QE?rq:0,mrS=t.qty>0?(t.qty-umS)/t.qty:0;var spnl=(t.price*t.qty*mulD-feS)*mrS-cb2;tp[t.id]={v:spnl,pct:cb2>0?(spnl/cb2*100):null,rz:true,um:umS}}}
-    for(var i=0;i<st.length;i++){var t=st[i];if(t.action!=="buy")continue;var R2=rec[t.id];
-      if(R2.rem<=QE){tp[t.id]={closed:true,rzv:R2.rz}}
-      else if(p!=null){tp[t.id]={v:(p-R2.px)*R2.rem*mulD,pct:R2.px>0?((p-R2.px)/R2.px*100):null,part:R2.rem<R2.qty,rem:R2.rem,cq:R2.qty-R2.rem,rzv:R2.rz}}
-      else tp[t.id]=(R2.rem<R2.qty)?{part:true,rem:R2.rem,cq:R2.qty-R2.rem,rzv:R2.rz}:null}
-    for(var i=0;i<st.length;i++){var t=st[i],ti=tp[t.id];
+    var mulD=tw?1000:1,remaining=new Map(pos.lots.map(function(b){return [b.id,b]}));
+    var sales=new Map(pf.cl.filter(function(c){return !c.option&&c.s===S.det}).map(function(c){return [c.id,c]}));
+    for(var t of st){
+      var ti={},sale=sales.get(t.id);
+      if(sale){
+        ti={v:sale.pnl,pct:sale.cb>0?sale.pnl/sale.cb*100:null,rz:true};
+      }else{
+        var lot=remaining.get(t.id);
+        if(!lot)ti.closed=true;
+        else{
+          ti.rem=lot.r;ti.cq=t.qty-lot.r;ti.part=ti.cq>0;
+          if(p!=null){
+            ti.v=spotProfit(p*mulD*lot.r,lot.p*lot.r);
+            ti.pct=lot.p>0?(p*mulD-lot.p)/lot.p*100:null;
+          }
+        }
+      }
       var hasV=ti&&ti.v!=null,tiCol=hasV?(ti.v>=0?"var(--up)":"var(--down)"):"var(--muted)";
       var isClosed=ti&&ti.closed;
       h+='<div class="card" style="display:flex;align-items:center;gap:6px;padding:11px 14px;border-radius:14px'+(isClosed?";opacity:.45":"")+'">';
@@ -2716,6 +2760,7 @@ function render(passive){try{
       h+='<div style="display:flex;align-items:center;gap:8px"><span class="badge '+(t.action==="buy"?"buy-bg":"sell-bg")+'">'+(t.action==="buy"?"買入":"賣出")+'</span>'+(isMargin(t)?'<span class="badge mgn-bg">融</span>':'')+'<span style="font-weight:700;font-size:13px">@'+ps+fmP(t.price,tw)+'</span><span style="font-size:11px;color:var(--muted)">x'+H(fmQ(t.qty)+un)+'</span></div>';
       h+='<div style="font-size:11px;color:var(--muted);margin-top:3px">'+dtLabel(t);
       var tfe=trFee(t);if(tfe>0)h+=' · <span style="color:var(--down)">費 '+ps+f(tfe)+'</span>';
+      if(sale)h+=' · '+spotSaleMethod(sale);
       if(ti&&ti.part)h+=' · <span style="color:var(--amber)">已平 '+H(fmQ(ti.cq))+' · 剩 '+H(fmQ(ti.rem))+' '+un+'</span>';
       h+='</div></div>';
       h+='<div style="text-align:right;flex-shrink:0">';
@@ -2747,7 +2792,7 @@ function render(passive){try{
     h+='<div class="card" style="padding:0;overflow:hidden;margin-bottom:10px">';
     h+=sr("賣出價格",ps+fmP(c.price,tw),"#fff")+sr("賣出數量",H(fmQ(c.qty)+" "+un),"#fff")+sr("賣出總額",H(ps+f(sellTotal)),"#fff");
     if(c.fee>0)h+=sr("賣出手續費",H("-"+ps+f(c.fee)),"var(--down)");
-    h+=sr("買入均價（含手續費）",ps+fmP(avgBuy,tw),"#fff")+sr("買入成本",H(ps+f(c.cb)),"#fff");
+    h+=sr("成本計算方式",spotSaleMethod(c),"#fff")+sr("買入均價（含手續費）",holdingPrice(avgBuy,c.cur),"#fff")+sr("買入成本",H(ps+f(c.cb)),"#fff");
     h+=sr("實現損益",H((g?"+":"-")+ps+f(Math.abs(c.pnl))),cl2)+sr("報酬率",H(c.cb>0?(c.pnl/c.cb*100>=0?"+":"")+fm(c.pnl/c.cb*100)+"%":"—"),cl2)+sr("平倉日期",dtLabel(c),"#fff");
     var hdC=closedDays(c);
     if(hdC!=null){h+=sr((c.matches&&c.matches.length>1)?"平均持有天數":"持有天數",fmDays(hdC),"#fff");
@@ -2757,11 +2802,12 @@ function render(passive){try{
     if(c.um>QE)h+='<div class="card" style="border-left:3px solid var(--amber);margin-bottom:10px;font-size:12px;line-height:1.6;color:var(--muted)"><b style="color:var(--amber)">⚠ 有 '+H(fmQ(c.um))+' '+un+'找不到可配對的買入</b><br>可能缺少買入紀錄，或買入的日期/時間晚於這筆賣出。已實現損益只計入可配對的部分，請到「⋯ → 資料健檢」查看。</div>';
     if(c.matches&&c.matches.length){
       h+='<div class="section-label">配對明細</div>';
+      if(c.averageQty>0)h+='<p class="opt-note">均價部分按賣出當時各批剩餘數量的比例分攤。</p>';
       /* Pro-rate the sell fee across the matched lots so the rows add up to c.pnl. */
-      for(var i=0;i<c.matches.length;i++){var m=c.matches[i],mFee=(c.qty>0?(c.fee||0)*(m.qty/c.qty):0),mPnl=(c.price*m.qty*mul)-mFee-m.cost,mg=mPnl>=0;
+      for(var i=0;i<c.matches.length;i++){var m=c.matches[i],mFee=(c.qty>0?(c.fee||0)*(m.qty/c.qty):0),mPnl=spotProfit(c.price*m.qty*mul-mFee,m.cost),mg=mPnl>=0;
         h+='<div class="card" style="padding:11px 14px;display:flex;justify-content:space-between;align-items:center;border-radius:14px">';
         h+='<div><div style="display:flex;align-items:center;gap:6px"><span class="badge buy-bg">買</span><span style="font-weight:700">'+ps+fmP(m.buyPrice,tw)+'</span><span style="color:var(--muted);font-size:11px">x'+H(fmQ(m.qty)+un)+'</span></div>';
-        h+='<div style="font-size:11px;color:var(--muted);margin-top:3px">買入日 '+m.date+(m.bts&&c.ts?' · 持有 '+fmDays(Math.max(0,c.ts-m.bts)/DAY_MS):'')+'</div></div>';
+        h+='<div style="font-size:11px;color:var(--muted);margin-top:3px">'+(m.selected?'指定批次':'均價分攤')+' · '+m.date+(m.bts&&c.ts?' · 持有 '+fmDays(Math.max(0,c.ts-m.bts)/DAY_MS):'')+'</div></div>';
         h+='<div style="text-align:right"><div style="font-weight:700;color:'+(mg?"var(--up)":"var(--down)")+'">'+H((mg?"+":"-")+ps+f(Math.abs(mPnl)))+'</div>';
         h+='<div style="font-size:10px;color:'+(mg?"var(--up)":"var(--down)")+';font-weight:600">'+(m.cost>0?H((mPnl/m.cost*100>=0?"+":"")+fm(mPnl/m.cost*100)+"%"):"")+'</div></div></div>'}
     }

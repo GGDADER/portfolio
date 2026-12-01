@@ -325,7 +325,7 @@ class PortfolioTests(unittest.TestCase):
         expect(p.locator("#recon_result")).to_contain_text("已有交易被編輯")
         self.assertEqual(p.evaluate("findTr('lot1').qty"), 5)
 
-    def test_whole_position_after_sync_and_fifo(self):
+    def test_restore_preserves_selected_lots_and_replays_average(self):
         p = self.page
         p.locator(".hold").filter(has_text="DEMO").first.click()
         p.get_by_role("button", name="刪除持倉").click()
@@ -339,7 +339,100 @@ class PortfolioTests(unittest.TestCase):
         self.assertEqual(p.evaluate("calc().op[0].c"), 42)
         self.assertEqual(p.evaluate("calc().cl[0].lm"), None)
         p.evaluate("S.tr.reverse(); S.tr.find(t=>t.action==='sell').lots=[]")
-        self.assertEqual(p.evaluate("calc().cl[0].pnl"), 18)
+        self.assertEqual(p.evaluate("calc().cl[0].pnl"), 13.5)
+
+    def test_average_sale_preview_saving_detail_and_reopen(self):
+        p = self.page
+        p.wait_for_function("S.synced && !S.syncing && !S.pBusy && !S._syT")
+        p.evaluate("""() => {
+          const buys=[[4,30,.04],[8,40,.16],[4,18,.05]].map(([qty,price,fee],i)=>({
+            id:'batch'+i,type:'stock',symbol:'DEMO',cur:'USD',action:'buy',
+            date:'2026-11-0'+(i+1),qty,price,fee
+          }));
+          storeTrades(buys);render();
+        }""")
+        holding = p.locator(".hold").filter(has_text="DEMO")
+        holding.click()
+        p.get_by_role("button", name="－ 賣出").click()
+        p.locator("#f_p").fill("43.50")
+        p.locator("#f_q").fill("8")
+        p.locator("#f_fe").fill("1")
+        p.locator("#f_fe").blur()
+        box = p.locator("#lotsBox")
+        summary = box.locator(".lot-summary")
+        expect(box.locator("[aria-pressed=false]")).to_have_count(3)
+        expect(summary).to_contain_text("預估已實現 +$90.88")
+        expect(box.locator("[data-lot=batch1]")).to_contain_text("均價分攤 4 股")
+        last = box.locator("[data-lot=batch2]")
+        last.click()
+        expect(last).to_have_attribute("aria-pressed", "true")
+        expect(summary).to_contain_text("預估已實現 +$100.95")
+        p.locator("#f_q").fill("8")
+        expect(summary).to_contain_text("指定批次＋持倉均價")
+        expect(summary).to_contain_text("+$128.22")
+        last.click()
+        expect(summary).to_contain_text("+$90.88")
+        self.assertTrue(box.evaluate("""el=>[...el.querySelectorAll('button')].every(b=>{
+          const r=b.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.height>=44
+        })"""))
+        p.locator("#sbtn").click()
+        self.assertIsNone(p.evaluate("S.tr.at(-1).lots || null"))
+        p.wait_for_function("!S.syncing && !S.pBusy && !S._syT")
+        p.reload()
+        expect(holding.locator(".hold-cost")).to_have_text("持倉均價 $32.02")
+        holding.click()
+        for price, partial in [("30.00", "已平 2 · 剩 2 股"), ("40.00", "已平 4 · 剩 4 股"),
+                               ("18.00", "已平 2 · 剩 2 股")]:
+            expect(p.locator(".card").filter(has_text="@$"+price)).to_contain_text(partial)
+        sold = p.locator(".card").filter(has_text="@$43.50")
+        expect(sold).to_contain_text("持倉均價")
+        expect(sold).to_contain_text("+$90.88")
+        expect(p.locator(".sr").filter(has_text="已實現損益")).to_contain_text("+$90.88")
+        if os.getenv("SCREENSHOT_DIR"):
+            out = Path(os.environ["SCREENSHOT_DIR"])
+            out.mkdir(parents=True, exist_ok=True)
+            sold.evaluate("el=>el.scrollIntoView({block:'end'})")
+            p.screenshot(path=out / f"average-sale-{self.browser.browser_type.name}-{p.viewport_size['width']}.png")
+        p.locator(".hdr .hib").first.click()
+        p.locator(".nav button").filter(has_text="平倉").click()
+        holding.click()
+        expect(p.locator(".sr").filter(has_text="成本計算方式")).to_contain_text("持倉均價")
+        expect(p.locator(".sr").filter(has_text="買入成本")).to_contain_text("$256.13")
+        expect(p.locator(".sr").filter(has_text="實現損益")).to_contain_text("+$90.88")
+        expect(p.locator(".card").filter(has_text="均價分攤")).to_have_count(3)
+
+    def test_average_replay_order_mixed_lots_margin_and_oversale(self):
+        out = self.page.evaluate("""() => {
+          const book=S.tr, make=(id,action,qty,price,fee,day,extra={})=>({
+            id,action,qty,price,fee,date:'2026-11-0'+day,tm:'10:00',symbol:'DEMO',type:'stock',cur:'USD',...extra
+          });
+          const a=make('a','buy',6,10,0,1),b=make('b','buy',4,25,0,1,{fd:'margin'}),
+            c=make('c','buy',2,40,0,1),d=make('d','buy',3,12,0,3);
+          const first=make('first','sell',3,22,.6,2),mixed=make('mixed','sell',5,30,1,3,{lots:['c']}),
+            picked=make('picked','sell',2,5,1,3,{lots:['d','b']});
+          const lots=rows=>Object.fromEntries(rows.map(l=>[l.id,l.r]));
+          try{
+            S.tr=[b,first,c,a];let pf=calc(), pos=pf.op[0];
+            const out={first:[pf.cl[0].pnl,pos.avg,pos.c,pos.db,lots(pos.lots)]};
+            S.tr.push(mixed,d);pf=calc();pos=pf.op[0];
+            const sale=pf.cl.at(-1), group=strategyReport({base:'DEMO',etfs:[],options:false},pf);
+            out.mixed=[sale.selectedQty,sale.averageQty,sale.cb,sale.pnl,pos.q,pos.c,pos.db,group.realized];
+            S.tr.push(picked,make('gap','sell',7,15,7,4),make('again','buy',1,9,.1,5));
+            const stamp=dtKey(mixed);
+            out.before=[lots(openLots('DEMO',mixed.id,stamp)),lots(openLots('DEMO',picked.id,stamp))];
+            pf=calc();out.end=[pf.cl[2].pnl,pf.cl[2].matches.map(m=>m.id),pf.cl[3].pnl,pf.cl[3].um,
+              pf.op[0].q,pf.op[0].avg,pf.op[0].realized,pf.op[0].missingBuy];
+            S.tr=[a,b,c,{...first,lots:['deleted']}];const bad=calc().cl[0];
+            out.missing=[bad.pnl,bad.lm,healthReport().iss.some(i=>i.lot&&i.msg.includes('均價'))];
+            return out;
+          }finally{S.tr=book}
+        }""")
+        self.assertEqual(out["first"], [5.4,20,180,75,{"a":4.5,"b":3,"c":1.5}])
+        for actual, expected in zip(out["mixed"], [1.5,3.5,112,37,7,104,50,42.4]):
+            self.assertAlmostEqual(actual, expected)
+        self.assertEqual(out["before"], [{"a":4.5,"b":3,"c":1.5,"d":3}, {"a":3,"b":2,"d":2}])
+        self.assertEqual(out["end"], [-15,["d"],-10,2,1,9.1,17.4,True])
+        self.assertEqual(out["missing"], [5.4,["deleted"],True])
 
     def test_holding_cost_switch_persistence_and_detail(self):
         p = self.page
@@ -409,8 +502,8 @@ class PortfolioTests(unittest.TestCase):
             S.tr.push(row('GAP','buy',2,8,0,1));
             display.repaired=holdingCostValue(calc().op.find(pos=>pos.s==='GAP'),'breakeven');
             S.tr=book.map(t=>({...t,lots:[]}));
-            const fifo=calc().op[0];
-            display.fifo=[holdingCostValue(fifo,'basis'),holdingCostValue(fifo,'breakeven')];
+            const average=calc().op[0];
+            display.average=[holdingCostValue(average,'basis'),holdingCostValue(average,'breakeven')];
             return display;
           } finally {S.tr=book}
         }""")
@@ -419,7 +512,7 @@ class PortfolioTests(unittest.TestCase):
             "FREE": ["$10.00", "已回本"], "EVEN": ["$10.00", "已回本"],
             "GAP": ["$12.00", "待補買入紀錄"], "repaired": "$11.00",
             "2345": ["NT$30.04", "NT$23.43"], "4444.T": ["¥2,004.00", "¥2,208.50"],
-            "COIN": ["$0.00004", "$0.00002"], "fifo": ["$17.00", "$11.00"]
+            "COIN": ["$0.00004", "$0.00002"], "average": ["$15.50", "$11.00"]
         })
 
     def seed_strategy(self):
@@ -586,7 +679,7 @@ class PortfolioTests(unittest.TestCase):
         symbols.select_option("DEMO")
         expect(search).to_have_value("")
 
-    def test_japan_trade_price_currency_and_fifo(self):
+    def test_japan_trade_price_currency_and_sale_fees(self):
         p = self.page
         p.evaluate("S.jpyRate=150; S.rate=30")
         p.locator(".fab").click()
