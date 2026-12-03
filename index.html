@@ -180,10 +180,20 @@ html,body{font-family:-apple-system,'SF Pro Display','Noto Sans TC',system-ui,sa
 .dd-icon{font-size:14px;width:22px;text-align:center;flex-shrink:0;color:var(--muted)}
 .dd-divider{height:0.5px;background:var(--border);margin:4px 8px}
 .bak-row{display:flex;gap:8px;margin-top:8px}
-.opt-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0}
-.opt-grid label,.opt-label{display:block;color:var(--muted);font-size:12px;font-weight:600}
-.opt-grid .inp,.opt-label .inp{display:block;min-width:0;max-width:100%;margin-top:6px;font-size:16px}
-#optionForm select.inp{-webkit-appearance:none;appearance:none;color-scheme:dark;color:var(--text);background-color:var(--surface2);padding-right:32px;
+.trade-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0;align-items:end}
+.trade-grid>label,.opt-label{display:block;min-width:0;color:var(--muted);font-size:12px;font-weight:600}
+.trade-grid .inp,.opt-label .inp{display:block;min-width:0;max-width:100%;margin-top:6px;font-size:16px}
+.trade-grid .inp{width:100%;height:46px;color-scheme:dark}
+.trade-grid input[type=date],.trade-grid input[type=time]{-webkit-appearance:none;appearance:none;min-inline-size:0;padding:0 10px;color-scheme:dark;text-align:start}
+.trade-grid input::-webkit-date-and-time-value{min-width:0;margin:0;text-align:start}
+@media(max-width:359px){.trade-grid{grid-template-columns:minmax(0,1fr)}}
+.trade-note-field{margin:14px 0}
+.trade-note-field textarea{display:block;margin:6px 0;min-height:64px;resize:vertical;font-size:16px}
+.trade-note-field textarea:not(:placeholder-shown)+button{display:none}
+.trade-note{margin-top:5px;font-size:12px;line-height:1.5;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere}
+.trade-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:10px}
+.trade-filters select.inp{min-width:0;padding:9px 10px;font-size:13px}
+#optionForm select.inp,.trade-filters select.inp{-webkit-appearance:none;appearance:none;color-scheme:dark;color:var(--text);background-color:var(--surface2);padding-right:32px;
   background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);
   background-position:right 16px center,right 10px center;background-size:6px 6px;background-repeat:no-repeat}
 .opt-note{font-size:12px;line-height:1.65;color:var(--muted);margin:8px 0}
@@ -230,7 +240,7 @@ html,body{font-family:-apple-system,'SF Pro Display','Noto Sans TC',system-ui,sa
 /* ============================================================
    ===============  設定區（要改參數改這裡）  ==================
    ============================================================ */
-var APP_VER="v10.10";       /* 本檔版本，改動時請一併更新 */
+var APP_VER="v10.11";       /* 本檔版本，改動時請一併更新 */
 var GAS_VER="v13";         /* 需搭配的 Apps Script 版本（?action=ping 可驗證）*/
 
 /* 網路逾時與輪詢間隔（毫秒）。任何一次「更新報價」都不會超過 REFRESH_TIMEOUT_MS，
@@ -1387,11 +1397,37 @@ function openOptionForm(symbol,mode,id){
     price:t?t.price:"",fee:t?(+t.fee||0):(optionModes[mode][1]==="expire"?0:""),
     feeRate:t?savedFeeEstimate(t):0,feeModel:t?t.feeModel:IBKR_TIERED,feeActual:!!(t&&t.feeActual),venue:t?(t.feeVenue||""):"",
     date:t?t.date:(c&&optionModes[mode][1]==="expire"?c.expiry:localDate()),
-    tm:t?(t.tm||""):(optionModes[mode][1]==="expire"?"23:59":nowHM())};
+    tm:t?(t.tm||""):(optionModes[mode][1]==="expire"?"23:59":nowHM()),note:tradeNote(t)};
   S.ed=null;set({v:"optionForm"});
 }
 function optionDraftKey(d){
   return ["OPT",String(d.root).trim().toUpperCase(),d.expiry,d.right,Number(d.strike),Number(d.mult)].join(":");
+}
+function tradeNote(t){return t&&typeof t.note==="string"?t.note.trim():""}
+function recentTradeNote(){
+  var latest=null,lastTime=-1;
+  for(var t of S.tr){
+    if(!tradeNote(t))continue;
+    var time=+t.u||tsOf(t);
+    if(time>=lastTime){latest=t;lastTime=time}
+  }
+  return tradeNote(latest);
+}
+function tradeNoteField(d){
+  var h='<div class="trade-note-field"><label class="opt-label" for="trade_note">交易備註（選填）</label>';
+  h+='<textarea id="trade_note" name="note" class="inp" rows="2" placeholder="例如換倉，TSLA → IBIT"'+(d===F?' oninput="F.note=this.value"':'')+'>'+esc(d.note)+'</textarea>';
+  if(!d.id&&recentTradeNote())h+='<button type="button" class="fchip" onclick="reuseTradeNote()">沿用最近備註</button>';
+  return h+'</div>';
+}
+function reuseTradeNote(){
+  var field=document.getElementById("trade_note");
+  if(field.value)return;
+  field.value=recentTradeNote();
+  field.dispatchEvent(new Event("input",{bubbles:true}));
+}
+function tradeNoteHtml(t){
+  var note=tradeNote(t);
+  return note&&!S.hide?'<div class="trade-note"><b>備註</b> '+esc(note)+'</div>':"";
 }
 function optionInput(name,label,type,value,attrs){
   return '<label>'+label+'<input class="inp" name="'+name+'" id="opt_'+name+'" type="'+type+'" value="'+esc(value)+'" '+(attrs||"")+'></label>';
@@ -1415,6 +1451,8 @@ function optionFeeNote(d){
 }
 function readOptionDraft(form,changed){
   var d=S.of,old=d.mode;
+  d.note=form.elements.note.value;
+  if(changed==="note")return;
   ["root","right","expiry","strike","mult","qty","price","fee","date","tm","mode","venue"].forEach(function(k){d[k]=form.elements[k].value});
   var expire=optionModes[d.mode][1]==="expire";
   if(changed==="fee"){d.feeRate=0;d.feeModel=null;d.feeActual=true}
@@ -1447,7 +1485,7 @@ function renderOptionForm(){
   h+='<div class="scr"><div class="cnt"><form id="optionForm" class="card" oninput="readOptionDraft(this,event.target.name)" onchange="readOptionDraft(this,event.target.name)" onsubmit="event.preventDefault();submitOption(this)">';
   h+='<label class="opt-label">交易動作<select class="inp" name="mode">';
   Object.keys(optionModes).forEach(function(k){h+='<option value="'+k+'"'+(d.mode===k?' selected':'')+'>'+optionModes[k][2]+'</option>'});
-  h+='</select></label><div class="opt-grid">';
+  h+='</select></label><div class="trade-grid">';
   h+=optionInput("root","合約標的代號","text",d.root,'required placeholder="例如 AAPL" autocapitalize="characters" autocomplete="off" spellcheck="false"');
   h+='<label>合約種類<select class="inp" name="right"><option value="C"'+(d.right==="C"?' selected':'')+'>Call 買權</option><option value="P"'+(d.right==="P"?' selected':'')+'>Put 賣權</option></select></label>';
   h+=optionInput("expiry","到期日","date",d.expiry,"required");
@@ -1464,6 +1502,7 @@ function renderOptionForm(){
   h+='</select></label><button type="button" class="fchip" id="opt_fee_reset" onclick="S.of.feeModel=IBKR_TIERED;S.of.feeRate=0;readOptionDraft(this.form)"'+(d.feeModel===IBKR_TIERED||expire?' hidden':'')+'>套用 IBKR 按口估算</button>';
   h+='<p class="opt-note">整筆權利金＝每股權利金 × 口數 × 乘數。調整型合約請核對成交單上的代號與乘數。</p>';
   h+='<p class="opt-note" id="opt_expiry_note"'+(expire?'':' hidden')+'>請確認 IBKR 已列為無價值到期。履約或被指派涉及股票交割，請勿使用到期歸零。</p>';
+  h+=tradeNoteField(d);
   h+='<div class="sr" id="opt_preview" aria-live="polite">'+esc(optionPreview(d))+'</div><div class="opt-buttons"><button type="button" class="bs" onclick="set({v:\'trades\'})">取消</button><button class="bp" type="submit">儲存期權交易</button></div></form></div></div>';
   return h+nav("form");
 }
@@ -1479,6 +1518,7 @@ function submitOption(form){
   var t={id:d.id||uid(),type:"option",broker:"IBKR",symbol:optionDraftKey(d),cur:"USD",
     action:mode[0],effect:mode[1],qty:+d.qty,price:+d.price,fee:+d.fee||0,date:d.date,tm:d.tm,
     u:Math.max(Date.now(),((old&&+old.u)||0)+1)};
+  var note=tradeNote(d);if(note)t.note=note;
   if(d.feeRate&&mode[1]!=="expire")t.feeEstimateRate=d.feeRate;
   if(d.feeModel===IBKR_TIERED&&mode[1]!=="expire")t.feeModel=IBKR_TIERED;
   if(d.feeActual&&d.feeModel!==IBKR_TIERED&&!d.feeRate)t.feeActual=true;
@@ -1548,20 +1588,20 @@ function optionHoldings(book){
 function optionClosedDetail(c){
   var h='<div class="hdr"><button class="hib" aria-label="返回平倉" onclick="set({v:\'closed\'})">‹</button><b>期權平倉明細</b><span class="hib"></span></div>';
   h+='<div class="scr"><div class="cnt"><div class="card"><b>'+esc(symbolLabel(c.s))+'</b>'+sr("平倉動作",optionAction(c.option))+sr("成交日期",dtLabel(c));
-  h+=sr("每股權利金",H("US$"+c.price))+sr("口數",H(c.qty))+sr("平倉手續費",H(optionMoney(c.fee)))+sr("已實現損益（含開平倉費用）",H(optionMoney(c.pnl)))+'</div>';
+  h+=sr("每股權利金",H("US$"+c.price))+sr("口數",H(c.qty))+sr("平倉手續費",H(optionMoney(c.fee)))+sr("已實現損益（含開平倉費用）",H(optionMoney(c.pnl)))+tradeNoteHtml(c.option)+'</div>';
   h+='<div class="section-label">先開倉的合約先平倉</div>';
   c.matches.forEach(function(m){h+='<div class="card">'+esc(m.date)+' · '+H(m.qty+" 口 @ US$"+m.buyPrice)+sr("本批損益",H(optionMoney(m.pnl)))+'</div>'});
   return h+'</div></div>';
 }
 function initF(t){
-  if(t){F={type:t.type||"stock",symbol:t.symbol||"",action:t.action||"buy",price:t.price||"",qty:t.qty||"",date:t.date||localDate(),tm:t.tm||"",cur:t.cur||"USD",id:t.id,lots:(t.lots&&t.lots.slice)?t.lots.slice():[],
+  if(t){F={type:t.type||"stock",symbol:t.symbol||"",action:t.action||"buy",price:t.price||"",qty:t.qty||"",date:t.date||localDate(),tm:t.tm||"",cur:t.cur||"USD",id:t.id,note:tradeNote(t),lots:(t.lots&&t.lots.slice)?t.lots.slice():[],
     fd:(t.fd==="margin")?"margin":"cash",fr:savedFeeEstimate(t)||+t.fr||0,fee:trFee(t),feeMode:savedFeeEstimate(t)?"annual":"amount"};
     F.feeActual=!!t.feeActual;
     if(t.feeModel===IBKR_TIERED)F.feeMode="tiered";
     else if(!savedFeeEstimate(t)&&+t.fr>0)F.feeMode="stored-rate";
     if(F.feeMode==="amount")recalcFormFee()}
-  else{F={type:"stock",symbol:"",action:"buy",price:"",qty:"",date:localDate(),tm:nowHM(),cur:"USD",lots:[],fd:"cash",fr:0,fee:0,feeMode:"default"};recalcFormFee()}}
-function readF(){var map={f_s:"symbol",f_p:"price",f_q:"qty",f_d:"date",f_t:"tm"},ids=Object.keys(map);for(var i=0;i<ids.length;i++){var el=document.getElementById(ids[i]);if(el)F[map[ids[i]]]=ids[i]==="f_s"?el.value.toUpperCase():el.value}}
+  else{F={type:"stock",symbol:"",action:"buy",price:"",qty:"",date:localDate(),tm:nowHM(),cur:"USD",note:"",lots:[],fd:"cash",fr:0,fee:0,feeMode:"default"};recalcFormFee()}}
+function readF(){var map={f_s:"symbol",f_p:"price",f_q:"qty",f_d:"date",f_t:"tm",trade_note:"note"},ids=Object.keys(map);for(var i=0;i<ids.length;i++){var el=document.getElementById(ids[i]);if(el)F[map[ids[i]]]=ids[i]==="f_s"?el.value.toUpperCase():el.value}}
 function fGross(){var tw=F.cur==="TWD";return(+F.price||0)*(+F.qty||0)*(tw?1000:1)}
 function fFee(){var v=+F.fee;return(isFinite(v)&&v>0)?v:0}
 function setFormMarket(cur){
@@ -1649,6 +1689,7 @@ function submitF(){readF();
   }
   setFormMarket(cur);recalcFormFee();
   var t={id:F.id||uid(),type:F.type,symbol:sym,action:F.action,price:+F.price,qty:+F.qty,date:F.date,tm:F.tm||"",cur:cur};
+  var note=tradeNote(F);if(note)t.note=note;
   /* fr/fee/fd are written ONLY when meaningful. A zero-fee cash trade therefore serialises
      byte-identically to a pre-v8 trade, which keeps the cloud-sync payload small (the whole
      book lives in one Google Sheets cell) and guarantees no behaviour change for old data. */
@@ -1672,7 +1713,7 @@ function toggleHide(){S.hide=!S.hide;sv("pt_hide",S.hide);render()}
 function deletePosition(sym){var ids=S.tr.filter(function(t){return t.symbol===sym}).map(function(t){return t.id});
   if(!delTrades(ids))return;S.det=null;S.v="home";S.modal=null;toast("已刪除，可至「備份與復原」補回")}
 function quickTrade(sym,act){S.ed=null;initF();F.symbol=sym;F.action=act;setFormMarket(symCur(sym,"USD"));var qp=gp(sym);if(qp)F.price=qp;recalcFormFee();set({v:"form"})}
-function findTr(id){for(var i=0;i<S.tr.length;i++){if(S.tr[i].id===id)return S.tr[i]}return null}
+function findTr(id){var key=String(id);for(var i=0;i<S.tr.length;i++){if(String(S.tr[i].id)===key)return S.tr[i]}return null}
 
 /* When editing a sale, its original place breaks ties with other sales in
    the same minute, exactly as it does when the edited row is saved. */
@@ -2053,11 +2094,11 @@ function filterFrom(r){var now=new Date(),d=null;
   return d.getFullYear()+"-"+m+"-"+dd}
 function filterBar(key,fst,symList,years){
   var ranges=BASE_RANGES.concat(years||[]);
-  var h='<div style="display:flex;gap:8px;margin-bottom:10px">';
-  h+='<select class="inp" style="flex:1;padding:9px 10px;font-size:13px" onchange="S.'+key+'.r=this.value;render()">';
+  var h='<div class="trade-filters">';
+  h+='<select class="inp" onchange="S.'+key+'.r=this.value;render()">';
   for(var i=0;i<ranges.length;i++)h+='<option value="'+ranges[i][0]+'"'+(fst.r===ranges[i][0]?" selected":"")+'>'+ranges[i][1]+'</option>';
   h+='</select>';
-  h+='<select class="inp" style="flex:1;padding:9px 10px;font-size:13px" id="tradeSymbol" onchange="S.'+key+'.s=this.value;delete S.'+key+'.q;render()">';
+  h+='<select class="inp" id="tradeSymbol" onchange="S.'+key+'.s=this.value;delete S.'+key+'.q;render()">';
   h+='<option value="all"'+(fst.s==="all"?" selected":"")+'>全部個股</option>';
   for(var i=0;i<symList.length;i++)h+='<option value="'+symList[i]+'"'+(fst.s===symList[i]?" selected":"")+'>'+esc(symbolLabel(symList[i]))+'</option>';
   h+='</select></div>';
@@ -2201,7 +2242,11 @@ function reconPage(){
 function tradeResults(){
   var h="",query=(S.trF.q||"").trim().toUpperCase();
     var tFrom=filterFrom(S.trF.r),tTo=filterTo(S.trF.r);
-    var tFiltered=[];for(var i=0;i<S.tr.length;i++){var t0=S.tr[i];if(tFrom&&(!t0.date||t0.date<tFrom))continue;if(tTo&&t0.date>tTo)continue;if(S.trF.s!=="all"&&t0.symbol!==S.trF.s)continue;if(query&&symbolLabel(t0.symbol).toUpperCase().indexOf(query)<0)continue;tFiltered.push(t0)}
+    var tFiltered=S.tr.filter(function(t){
+      if(tFrom&&(!t.date||t.date<tFrom)||tTo&&t.date>tTo)return false;
+      if(S.trF.s!=="all"&&t.symbol!==S.trF.s)return false;
+      return !query||symbolLabel(t.symbol).toUpperCase().includes(query)||(!S.hide&&tradeNote(t).toUpperCase().includes(query));
+    });
     h+='<div class="section-label">交易紀錄 ('+tFiltered.length+'/'+S.tr.length+')</div>';
     if(!tFiltered.length)h+='<div style="text-align:center;color:var(--muted);padding:24px 0;font-size:13px">目前條件找不到交易</div>';
     var tIx={};for(var ti=0;ti<S.tr.length;ti++)tIx[S.tr[ti].id]=ti;
@@ -2209,10 +2254,10 @@ function tradeResults(){
     for(var i=0;i<sorted.length;i++){var t=sorted[i],tSym=t.symbol||"???",tPrice=t.price||0,tQty=t.qty||0,buy=t.action==="buy",tw=t.cur==="TWD",ps=moneySign(t.cur),f=tw?fmTW:fm;
       if(t.type==="option"){
         h+='<div class="card"><b>'+esc(symbolLabel(t.symbol))+'</b><div class="opt-note">'+optionAction(t)+' · '+H(t.qty+" 口 @ US$"+t.price)+' · '+dtLabel(t)+'</div>';
-        h+='<div>'+H(optionCashText(t.action,t.price,t.qty,optionContract(t.symbol).mult,trFee(t)))+tradeFeeText(t,"US$",fm)+'</div><div class="opt-buttons">';
+        h+='<div>'+H(optionCashText(t.action,t.price,t.qty,optionContract(t.symbol).mult,trFee(t)))+tradeFeeText(t,"US$",fm)+'</div>'+tradeNoteHtml(t)+'<div class="opt-buttons">';
         h+='<button class="bs" onclick="openOptionForm(null,null,\''+t.id+'\')">編輯期權</button><button class="bs" onclick="set({del:findTr(\''+t.id+'\')})">刪除期權</button></div></div>';continue;
       }
-      h+='<div class="card" style="display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:14px"><div style="width:3px;height:36px;border-radius:2px;background:'+(buy?"var(--up)":"var(--down)")+'"></div><div style="flex:1"><div style="display:flex;gap:6px;align-items:center;margin-bottom:2px"><span class="badge '+(buy?"buy-bg":"sell-bg")+'">'+(buy?"買入":"賣出")+'</span>'+(tw?'<span class="badge tw-bg">台</span>':"")+(isMargin(t)?'<span class="badge mgn-bg">融</span>':"")+'<span style="font-weight:700;font-size:13px">'+esc(tSym)+'</span><span style="color:var(--muted);font-size:12px">@'+ps+fmP(tPrice,tw)+'</span></div><div style="font-size:11px;color:var(--muted)">'+H(fmQ(tQty)+(tw?" 張":" 股"))+" · "+H(ps+f(tQty*tPrice*(tw?1000:1)))+tradeFeeText(t,ps,f)+" · "+dtLabel(t)+'</div></div>';
+      h+='<div class="card" style="display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:14px"><div style="width:3px;height:36px;border-radius:2px;background:'+(buy?"var(--up)":"var(--down)")+'"></div><div style="flex:1;min-width:0"><div style="display:flex;gap:6px;align-items:center;margin-bottom:2px"><span class="badge '+(buy?"buy-bg":"sell-bg")+'">'+(buy?"買入":"賣出")+'</span>'+(tw?'<span class="badge tw-bg">台</span>':"")+(isMargin(t)?'<span class="badge mgn-bg">融</span>':"")+'<span style="font-weight:700;font-size:13px">'+esc(tSym)+'</span><span style="color:var(--muted);font-size:12px">@'+ps+fmP(tPrice,tw)+'</span></div><div style="font-size:11px;color:var(--muted)">'+H(fmQ(tQty)+(tw?" 張":" 股"))+" · "+H(ps+f(tQty*tPrice*(tw?1000:1)))+tradeFeeText(t,ps,f)+" · "+dtLabel(t)+'</div>'+tradeNoteHtml(t)+'</div>';
       h+='<button onclick="var t=findTr(\''+t.id+'\');if(t){S.ed=JSON.parse(JSON.stringify(t));initF(S.ed);set({v:\'form\'})}" style="background:0;border:0;color:var(--muted);cursor:pointer;font-size:14px">✏️</button>';
       h+='<button onclick="set({del:findTr(\''+t.id+'\')})" style="background:0;border:0;color:var(--muted);cursor:pointer;font-size:14px">🗑</button></div>'}
   return h;
@@ -2762,7 +2807,7 @@ function render(passive){try{
       var tfe=trFee(t);if(tfe>0)h+=' · <span style="color:var(--down)">費 '+ps+f(tfe)+'</span>';
       if(sale)h+=' · '+spotSaleMethod(sale);
       if(ti&&ti.part)h+=' · <span style="color:var(--amber)">已平 '+H(fmQ(ti.cq))+' · 剩 '+H(fmQ(ti.rem))+' '+un+'</span>';
-      h+='</div></div>';
+      h+='</div>'+tradeNoteHtml(t)+'</div>';
       h+='<div style="text-align:right;flex-shrink:0">';
       if(isClosed)h+='<div style="font-size:12px;font-weight:700;color:var(--muted)">已平倉</div><div style="font-size:10px;color:var(--dim)">見下方賣出</div>';
       else if(hasV)h+='<div style="font-weight:700;font-size:13px;color:'+tiCol+'">'+H((ti.v>=0?"+":"-")+ps+f(Math.abs(ti.v)))+'</div><div style="font-size:10px;color:'+tiCol+'">'+(ti.rz?"已實現 ":"未實現 ")+H(ti.pct!=null?((ti.pct>=0?"+":"")+fm(ti.pct)+"%"):"—")+'</div>';
@@ -2798,7 +2843,7 @@ function render(passive){try{
     if(hdC!=null){h+=sr((c.matches&&c.matches.length>1)?"平均持有天數":"持有天數",fmDays(hdC),"#fff");
       var annC=(c.cb>0&&hdC>=ANN_MIN_DAYS)?annualize(c.pnl/c.cb*100,hdC):null;
       if(annC!=null)h+=sr("年化報酬（估）",H((annC>=0?"+":"")+fm(annC)+"%"),annC>=0?"var(--up)":"var(--down)")}
-    h+='</div>';
+    h+='</div>'+tradeNoteHtml(findTr(c.id));
     if(c.um>QE)h+='<div class="card" style="border-left:3px solid var(--amber);margin-bottom:10px;font-size:12px;line-height:1.6;color:var(--muted)"><b style="color:var(--amber)">⚠ 有 '+H(fmQ(c.um))+' '+un+'找不到可配對的買入</b><br>可能缺少買入紀錄，或買入的日期/時間晚於這筆賣出。已實現損益只計入可配對的部分，請到「⋯ → 資料健檢」查看。</div>';
     if(c.matches&&c.matches.length){
       h+='<div class="section-label">配對明細</div>';
@@ -2849,8 +2894,9 @@ function render(passive){try{
       h+='<div style="display:flex;gap:8px;margin-bottom:6px"><button class="tg '+(F.fd!=="margin"?"on":"")+'" onclick="setFFd(\'cash\')">💵 現金</button><button class="tg '+(F.fd==="margin"?"mgn":"")+'" onclick="setFFd(\'margin\')">📈 融資</button></div>';
       h+='<div style="font-size:10px;color:var(--dim);margin-bottom:14px;line-height:1.55">'+(F.fd==="margin"?'融資：市值與融資餘額同額增加，<b style="color:var(--purple)">總資產(淨值)不會跳動</b>，只有淨損益隨股價變動。':'現金：總資產會隨這筆投入而增加（原本的行為）。')+'</div>';
     }
-    h+='<div style="display:flex;gap:10px;margin-bottom:14px"><div style="flex:1.35"><div style="font-size:11px;font-weight:700;color:var(--muted);margin-bottom:7px;letter-spacing:0.5px">日期</div><input class="inp" id="f_d" type="date" value="'+F.date+'" onchange="updTot()"></div><div style="flex:1"><div style="font-size:11px;font-weight:700;color:var(--muted);margin-bottom:7px;letter-spacing:0.5px">時間</div><input class="inp" id="f_t" type="time" value="'+(F.tm||"")+'" onchange="updTot()"></div></div>';
+    h+='<div class="trade-grid"><label>日期<input class="inp" id="f_d" type="date" value="'+F.date+'" onchange="updTot()"></label><label>時間<input class="inp" id="f_t" type="time" value="'+(F.tm||"")+'" onchange="updTot()"></label></div>';
     h+='<div id="lotsBox">'+buildLotsHtml()+'</div>';
+    h+=tradeNoteField(F);
     var ok=F.symbol&&F.price&&F.qty&&+F.price>0&&+F.qty>0;
     h+='<div style="display:flex;gap:10px;margin-top:10px"><button class="bs" onclick="S.ed=null;initF();set({v:\'home\'})">取消</button><button class="bp" id="sbtn" onclick="submitF()" '+(ok?"":"disabled")+'>'+(S.ed?"更新":"儲存")+'</button></div>';
     h+='</div></div></div>';h+=nav("form");fin(h);return}
@@ -3102,7 +3148,7 @@ function render(passive){try{
     var tsyms={};for(var i=0;i<S.tr.length;i++){if(S.tr[i].symbol)tsyms[S.tr[i].symbol]=1}
     var tsymList=[];for(var tk in tsyms)tsymList.push(tk);tsymList.sort();
     h+=filterBar('trF',S.trF,tsymList,yearRanges(S.tr.map(function(x){return x.date}),S.trF.r));
-    h+='<input type="search" id="tradeSearch" class="inp" style="margin-bottom:10px;font-size:16px" aria-label="搜尋交易代號" placeholder="輸入全部或部分代號" autocapitalize="characters" autocomplete="off" spellcheck="false" value="'+esc(S.trF.q||"")+'" oninput="searchTrades(this.value)">';
+    h+='<input type="search" id="tradeSearch" class="inp" style="margin-bottom:10px;font-size:16px" aria-label="搜尋交易代號或備註" placeholder="搜尋代號或交易備註" autocapitalize="off" autocomplete="off" spellcheck="false" value="'+esc(S.trF.q||"")+'" oninput="searchTrades(this.value)">';
     h+='<button class="bs" style="width:100%;margin-bottom:10px" onclick="openRecon()">IBKR 成交對帳</button><div id="tradeResults">'+tradeResults()+'</div>';
   }
   h+='</div></div>';h+=nav(S.v);

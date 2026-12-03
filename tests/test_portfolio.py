@@ -647,6 +647,109 @@ class PortfolioTests(unittest.TestCase):
         self.assertEqual(p.evaluate("JSON.stringify(S.tr)"), original)
         self.assertEqual(p.evaluate("S.strategyDefs.slice(0,2).map(d=>[d.base,...d.etfs])"),[["TSLA","TSLL"],["GOOGL","GGLL"]])
 
+    def test_trade_dates_and_times_fit_their_columns(self):
+        p = self.page
+        viewport = dict(p.viewport_size)
+
+        def check_columns():
+            grid = p.locator(".trade-grid")
+            fields = grid.locator("label > .inp").evaluate_all("""fields => fields.map(e => {
+                const {x,y,width,height} = e.getBoundingClientRect();
+                const label = e.parentElement.getBoundingClientRect();
+                return {x,y,width,height, labelX:label.x, labelWidth:label.width};
+            })""")
+            bounds = grid.bounding_box()
+            self.assertGreaterEqual(len(fields), 2)
+            for f in fields:
+                self.assertAlmostEqual(f["x"], f["labelX"], delta=1)
+                self.assertAlmostEqual(f["width"], f["labelWidth"], delta=1)
+                self.assertLessEqual(f["x"] + f["width"], bounds["x"] + bounds["width"] + 1)
+                self.assertGreaterEqual(f["height"], 44)
+            for left, right in zip(fields[::2], fields[1::2]):
+                self.assertAlmostEqual(left["height"], right["height"], delta=1)
+                self.assertAlmostEqual(left["width"], right["width"], delta=1)
+                if p.viewport_size["width"] < 360:
+                    self.assertAlmostEqual(left["x"], right["x"], delta=1)
+                    self.assertLess(left["y"] + left["height"], right["y"])
+                else:
+                    self.assertAlmostEqual(left["y"], right["y"], delta=1)
+                    self.assertLess(left["x"] + left["width"], right["x"])
+
+        p.locator(".fab").click()
+        p.locator("#f_t").fill("")
+        check_columns()
+        p.get_by_role("button", name="IBKR 期權", exact=True).click()
+        p.locator("#opt_expiry").fill("2027-01-08")
+        p.locator("#opt_tm").fill("06:43")
+        check_columns()
+        p.set_viewport_size(dict(width=320, height=viewport["height"]))
+        p.locator("#opt_tm").fill("")
+        check_columns()
+        p.locator("#opt_tm").blur()
+        p.get_by_role("button", name="取消", exact=True).last.click()
+        expect(p.locator("#tradeSearch")).to_be_visible()
+
+    def test_rotation_notes_can_be_reused_searched_edited_and_cleared(self):
+        p = self.page
+        note = "換倉 TSLA → IBIT\n分兩筆 <調整> & 核對"
+        p.evaluate("storeTrades([{...S.tr[0],id:101,symbol:'TSLA',qty:5,price:100,fee:0.123456,feeActual:true}]);render()")
+        field = p.get_by_label("交易備註（選填）")
+        reuse = p.get_by_role("button", name="沿用最近備註")
+        p.locator(".fab").click()
+        expect(field).to_have_value("")
+        expect(reuse).to_have_count(0)
+        p.locator("#f_s").fill("TSLA")
+        p.locator("#f_p").fill("150")
+        p.locator("#f_q").fill("1")
+        field.fill(note)
+        p.get_by_role("button", name="賣出", exact=True).click()
+        expect(field).to_have_value(note)
+        p.locator("#sbtn").click()
+        p.locator(".fab").click()
+        p.locator("#f_s").fill("IBIT")
+        p.locator("#f_p").fill("50")
+        p.locator("#f_q").fill("3")
+        expect(field).to_have_value("")
+        reuse.click()
+        expect(field).to_have_value(note)
+        expect(reuse).to_be_hidden()
+        p.locator("#sbtn").click()
+        p.wait_for_function("S.synced && !S._syT && !S.syncing && !S.pBusy", timeout=15000)
+        p.reload()
+        p.locator(".nb").filter(has_text="交易").click()
+        search = p.get_by_role("searchbox")
+        rows = p.locator("#tradeResults .card")
+        search.fill("換倉")
+        expect(rows).to_have_count(2)
+        expect(rows.first.locator(".trade-note")).to_contain_text("<調整> & 核對")
+        search.fill("iBiT")
+        expect(rows).to_have_count(2)
+        search.fill("分兩筆")
+        p.get_by_title("隱藏金額").click()
+        expect(rows).to_have_count(0)
+        p.get_by_title("隱藏金額").click()
+        expect(rows).to_have_count(2)
+        if os.getenv("SCREENSHOT_DIR"):
+            out = Path(os.environ["SCREENSHOT_DIR"])
+            out.mkdir(parents=True, exist_ok=True)
+            p.screenshot(path=out / f"rotation-notes-{self.browser.browser_type.name}-{p.viewport_size['width']}.png")
+        pnl = p.evaluate("calc().cl[0].pnl")
+        rows.filter(has_text="賣出").get_by_role("button", name="✏️").click()
+        expect(field).to_have_value(note)
+        field.fill("")
+        p.locator("#sbtn").click()
+        expect(rows).to_have_count(1)
+        self.assertEqual(p.evaluate("calc().cl[0].pnl"), pnl)
+        self.assertEqual(p.evaluate("""parseImport(JSON.stringify(backupData())).tr
+            .filter(t=>t.note).map(t=>[t.symbol,t.note])"""), [["IBIT", note]])
+        p.locator("#tradeSymbol").select_option("TSLA")
+        rows.filter(has_text="買入").get_by_role("button", name="✏️").click()
+        expect(field).to_have_value("")
+        field.fill("原始持倉")
+        p.locator("#sbtn").click()
+        self.assertEqual(p.evaluate("""[findTr(101).note,findTr(101).fee,findTr(101).feeActual,
+            calc().cl[0].pnl]"""), ["原始持倉", 0.123456, True, pnl])
+
     def test_trade_search(self):
         p = self.page
         p.evaluate("""storeTrades(S.tr.concat({...S.tr[0],id:'tw',symbol:'2330',cur:'TWD'}));render()""")
@@ -737,6 +840,7 @@ class PortfolioTests(unittest.TestCase):
         p.locator("#opt_price").fill("1.5")
         p.locator("#opt_fee").fill("2")
         p.locator("#opt_date").fill("2026-11-17")
+        p.get_by_label("交易備註（選填）").fill("換倉後賣出 Call")
         expect(p.locator("#opt_preview")).to_have_text("淨收 US$298.00")
         if os.getenv("SCREENSHOT_DIR"):
             out = Path(os.environ["SCREENSHOT_DIR"])
@@ -747,6 +851,13 @@ class PortfolioTests(unittest.TestCase):
             const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1})"""))
         p.get_by_role("button", name="儲存期權交易").click()
         expect(p.locator("#tradeResults")).to_contain_text("賣出開倉")
+        p.locator("#tradeSearch").fill("換倉")
+        expect(p.locator("#tradeResults .card")).to_have_count(1)
+        p.get_by_role("button", name="編輯期權").click()
+        expect(p.get_by_label("交易備註（選填）")).to_have_value("換倉後賣出 Call")
+        p.get_by_label("交易備註（選填）").fill("換倉後的備兌 Call")
+        p.get_by_role("button", name="儲存期權交易").click()
+        expect(p.locator("#tradeResults .trade-note")).to_contain_text("換倉後的備兌 Call")
         self.assertEqual(p.evaluate("calc().op.map(x=>[x.s,x.q])"), [["DEMO", 3]])
         self.assertEqual(p.evaluate("calc().options.unrealized"), -2)
         self.assertEqual(p.evaluate("healthReport().iss.filter(x=>x.lv===0).length"), 0)
@@ -756,6 +867,10 @@ class PortfolioTests(unittest.TestCase):
         p.get_by_role("button", name="儲存權利金現價").click()
         self.assertEqual(p.evaluate("calc().options.unrealized"), 118)
         p.get_by_role("button", name="買回平倉", exact=True).click()
+        expect(p.get_by_label("交易備註（選填）")).to_have_value("")
+        p.get_by_role("button", name="沿用最近備註").click()
+        expect(p.get_by_label("交易備註（選填）")).to_have_value("換倉後的備兌 Call")
+        p.get_by_label("交易備註（選填）").fill("回補一口")
         expect(p.locator("[name=mode]")).to_have_value("BTC")
         expect(p.locator("#opt_qty")).to_have_value("2")
         p.locator("#opt_qty").fill("1")
@@ -770,6 +885,7 @@ class PortfolioTests(unittest.TestCase):
         p.locator(".nb").filter(has_text="平倉").click()
         p.locator(".hold").filter(has_text="Call").click()
         expect(p.locator("#app")).to_contain_text("US$98.00")
+        expect(p.locator(".trade-note")).to_contain_text("回補一口")
         self.assertEqual(p.evaluate("parseImport(JSON.stringify(backupData())).tr.length"), 5)
         p.evaluate("syncNow()")
         p.wait_for_function("!S.syncing && !S._syT")
