@@ -262,7 +262,7 @@ html,body{font-family:-apple-system,'SF Pro Display','Noto Sans TC',system-ui,sa
 /* ============================================================
    ===============  設定區（要改參數改這裡）  ==================
    ============================================================ */
-var APP_VER="v10.13";       /* 本檔版本，改動時請一併更新 */
+var APP_VER="v10.13.1";       /* 本檔版本，改動時請一併更新 */
 var GAS_VER="v13";         /* 需搭配的 Apps Script 版本（?action=ping 可驗證）*/
 
 /* 網路逾時與輪詢間隔（毫秒）。任何一次「更新報價」都不會超過 REFRESH_TIMEOUT_MS，
@@ -1473,8 +1473,9 @@ function fetchPrices(silent){
   var pf=calc(),now=Date.now(),att=S._att||(S._att={});
   var optionRequests=optionQuoteRequests(pf.options,now,silent,att);
   if(!pf.op.length&&!optionRequests.length){
-    if(pf.options.groups.size)snapHistory();
-    if((pf.options.groups.size||S.tr.some(function(t){return t.cur==="JPY"}))&&Date.now()-(S._fxTry||0)>300000){
+    var hasCash=Object.values(pf.accounts.balances).some(function(b){return !!b.anchor});
+    if(pf.options.groups.size||hasCash)snapHistory();
+    if((hasCash||pf.options.groups.size||S.tr.some(function(t){return t.cur==="JPY"}))&&Date.now()-(S._fxTry||0)>300000){
       S._fxTry=Date.now();fetchRate().then(function(){snapHistory();render(true)});
     }
     if(!silent&&pf.options.groups.size)toast("目前沒有可自動查價的未到期合約");
@@ -3108,6 +3109,10 @@ function render(passive){try{
     if(pos.tp!=="crypto"){
       var byBroker=new Map();pos.lots.forEach(function(b){var t=findTr(b.id),name=t&&pendingBroker(t)?"待確認券商":brokerName(b.broker);byBroker.set(name,(byBroker.get(name)||0)+b.r)});
       byBroker.forEach(function(qty,name){h+=sr(name+" 持股",H(fmQ(qty)+(tw?" 張":" 股")))});
+      var ibCost=pos.lots.reduce(function(sum,b){return sum+(b.broker==="IBKR"?b.r*b.p:0)},0);
+      if(ibCost>0&&S.tr.some(function(t){return t.symbol===pos.s&&isMargin(t)})){
+        h+=sr("IBKR 目前資金來源",pos.db<=1e-8?"全數現金":pos.db>=ibCost-1e-8?"全數融資":"部分現金、部分融資");
+      }
     }
     var hdD=heldDays(pos.lots);
     if(hdD!=null){h+=sr(pos.lots.length>1?"平均持有天數":"持有天數",fmDays(hdD),"#fff");

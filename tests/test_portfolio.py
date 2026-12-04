@@ -195,6 +195,29 @@ class PortfolioTests(unittest.TestCase):
         self.assertEqual(p.evaluate("buildChartSeries(ld(HK,[])).at(-1).pnl"), 0)
         self.assertTrue(p.evaluate("needPush({pr:{}},{pr:S.pr})"))
         self.assertEqual(p.evaluate("quoteAge()"), None)
+        p.route("https://open.er-api.com/**", lambda route: route.fulfill(json={"rates": {"TWD": 31}}))
+        p.evaluate("S._fxTry=0;fetchPrices(true)")
+        p.wait_for_function("ld(HK,[]).at(-1).r===31")
+        self.assertEqual(p.evaluate("S.cur='TWD';buildChartSeries(ld(HK,[])).at(-1).eq"), 775)
+
+    def test_full_repayment_keeps_historical_purchase_and_cost(self):
+        p = self.page
+        p.wait_for_function("S.synced && !S.syncing && !S.pBusy && !S._syT")
+        p.evaluate("""() => {
+          const trade={...S.tr[0],id:'funded',symbol:'FUND',fd:'margin',broker:'IBKR'};
+          storeTrades([trade]);S.pr={'@account:cash':{kind:'balance',basis:'cash',broker:'IBKR',
+            cur:'USD',date:'2026-02-01',tm:'09:00',amount:30,at:1}};sv(PK,S.pr);
+          S.det='FUND';set({v:'det'});
+        }""")
+        expect(p.get_by_text("全數融資", exact=True)).to_be_visible()
+        p.get_by_role("button", name="用 IBKR 現金償還融資").click()
+        p.get_by_role("button", name="填入目前可還金額").click()
+        expect(p.get_by_label("還款金額")).to_have_value("22")
+        p.get_by_role("button", name="儲存還款").click()
+        p.evaluate("S.det='FUND';set({v:'det'})")
+        expect(p.get_by_text("全數現金", exact=True)).to_be_visible()
+        self.assertEqual(p.evaluate("""[S.tr.length,S.tr[0].fd,calc().op[0].c,calc().op[0].q,
+            accountCash(calc().accounts,'IBKR','USD'),calc().cl.length]"""), [1,"margin",22,2,8,0])
 
     def test_mobile_trade_edit_delete_reopen_undo(self):
         p = self.page
