@@ -97,6 +97,19 @@ const manual = {...mark,at:130000};
 post([],{}, {[contract]:manual});
 post([],{}, {[contract]:market});
 assert.deepEqual(JSON.parse(read().prices)[contract],manual);
+const openingKey="@account:opening",repayKey="@account:repay";
+const opening={kind:"balance",broker:"IBKR",basis:"net",cur:"USD",amount:-40,date:"2026-11-01",tm:"10:00",at:100};
+const repayment={kind:"repay",broker:"IBKR",symbol:"DEMO",cur:"USD",amount:20,date:"2026-11-02",tm:"15:00",at:102};
+const classified={...clearedNote,broker:"CATHAY",u:12};
+post([classified],{}, {[openingKey]:opening});
+post([clearedNote],{}, {[repayKey]:repayment});
+assert.deepEqual(JSON.parse(read().trades).find(t=>t.id===classified.id),classified);
+assert.deepEqual(JSON.parse(read().prices)[openingKey],opening);
+assert.deepEqual(JSON.parse(read().prices)[repayKey],repayment);
+const voided={voided:true,at:103};
+post([],{}, {[repayKey]:voided});
+post([],{}, {[repayKey]:repayment});
+assert.deepEqual(JSON.parse(read().prices)[repayKey],voided);
 // Options use the existing v13 chart batch, even in an options-only portfolio.
 const ticker="TSLL261127C00010000", printTs=Date.parse("2026-11-23T20:59:41Z")/1000;
 server.UrlFetchApp={fetchAll:requests=>{
