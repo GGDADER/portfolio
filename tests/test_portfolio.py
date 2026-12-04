@@ -401,6 +401,81 @@ class PortfolioTests(unittest.TestCase):
         expect(p.locator(".sr").filter(has_text="實現損益")).to_contain_text("+$90.88")
         expect(p.locator(".card").filter(has_text="均價分攤")).to_have_count(3)
 
+    def test_selected_lot_averages_follow_order_and_remaining_quantity(self):
+        p = self.page
+        p.wait_for_function("S.synced && !S.syncing && !S._syT")
+        p.evaluate("""() => {
+            const base={type:'stock',symbol:'DEMO',cur:'USD',action:'buy',date:'2026-11-01'};
+            const buys=[[6,10,.6],[4,20,.8],[10,4,1],[4,30,0]].map(([qty,price,fee],i)=>
+                ({...base,id:'lot'+i,qty,price,fee}));
+            storeTrades([...buys,{...base,id:'oldSell',date:'2026-11-02',action:'sell',qty:6,price:22}]);
+            render();
+        }""")
+        p.locator(".hold").filter(has_text="DEMO").click()
+        p.get_by_role("button", name="－ 賣出").click()
+        box = p.locator("#lotsBox")
+        averages = box.get_by_role("region", name="已選批次持倉均價")
+        expect(averages).to_have_count(0)
+        box.locator("[data-lot=lot1]").click()
+        expect(averages.locator("strong")).to_have_text("每股 $20.20")
+        expect(averages.locator("details")).to_have_count(0)
+        box.locator("[data-lot=lot0]").click()
+        box.locator("[data-lot=lot2]").click()
+        expect(averages).to_contain_text("已選 3 批持倉均價")
+        expect(averages).to_contain_text("合計 15 股")
+        expect(averages.locator("strong")).to_have_text("每股 $9.12")
+        expect(averages.locator(".lot-sale-average")).to_have_count(0)
+        averages.locator("summary").click()
+        steps = averages.locator("details .lot-average-row")
+        expect(steps).to_have_count(3)
+        for row, qty, value in [(0, "3 股", "$20.20"), (1, "7.5 股", "$14.14"), (2, "15 股", "$9.12")]:
+            expect(steps.nth(row)).to_contain_text(qty)
+            expect(steps.nth(row)).to_contain_text(value)
+        if os.getenv("SCREENSHOT_DIR"):
+            out = Path(os.environ["SCREENSHOT_DIR"])
+            out.mkdir(parents=True, exist_ok=True)
+            averages.evaluate("el=>el.scrollIntoView({block:'center'})")
+            p.screenshot(path=out / f"selected-averages-{self.browser.browser_type.name}-{p.viewport_size['width']}.png")
+        p.locator("#f_q").fill("5")
+        expect(averages.locator(".lot-sale-average")).to_contain_text("每股 $16.16")
+        expect(steps.nth(1)).to_be_visible()
+        p.locator("#f_q").fill("17")
+        expect(averages.locator(".lot-sale-average")).to_contain_text("每股 $11.58")
+        p.locator("#f_q").fill("25")
+        expect(averages.locator(".lot-sale-average")).to_contain_text("18 股")
+        expect(averages.locator(".lot-sale-average")).to_contain_text("每股 $12.60")
+        box.locator("[data-lot=lot0]").click()
+        expect(averages).to_contain_text("已選 2 批持倉均價")
+        expect(averages.locator("strong")).to_have_text("每股 $8.70")
+        p.locator("#f_p").fill("40")
+        p.locator("#sbtn").click()
+        edited = p.locator("#tradeResults .card").filter(has_text="賣出").first
+        edited.get_by_role("button", name="✏️").click()
+        expect(averages.locator("strong")).to_have_text("每股 $8.70")
+        self.assertEqual(p.evaluate("F.lots"), ["lot1", "lot2"])
+
+    def test_selected_lot_averages_use_local_price_units(self):
+        p = self.page
+        p.wait_for_function("S.synced && !S.syncing && !S._syT")
+        p.evaluate("""() => {
+            const base={action:'buy',date:'2026-11-01'};
+            const tw={...base,symbol:'9999',cur:'TWD',type:'stock'},coin={...base,symbol:'COIN',cur:'USD',type:'crypto'};
+            storeTrades([{...tw,id:'a',qty:.2,price:50,fee:160},{...tw,id:'b',qty:.8,price:63,fee:240},
+                {...coin,id:'c',qty:.25,price:.004},{...coin,id:'d',qty:.75,price:.008}]);
+            quickTrade('9999','sell');
+        }""")
+        box = p.locator("#lotsBox")
+        for key in ("a", "b"):
+            box.locator(f"[data-lot={key}]").click()
+        expect(box.locator(".lot-average-meta")).to_contain_text("合計 1 張")
+        expect(box.locator(".lot-averages strong")).to_have_text("每股 NT$60.8")
+        p.evaluate("quickTrade('COIN','sell')")
+        for key in ("c", "d"):
+            box.locator(f"[data-lot={key}]").click()
+        expect(box.locator(".lot-averages strong")).to_have_text("每枚 $0.007")
+        p.evaluate("S.hide=true;render()")
+        expect(box.locator(".lot-averages strong .blur")).to_have_count(1)
+
     def test_average_replay_order_mixed_lots_margin_and_oversale(self):
         out = self.page.evaluate("""() => {
           const book=S.tr, make=(id,action,qty,price,fee,day,extra={})=>({

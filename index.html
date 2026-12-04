@@ -137,6 +137,13 @@ html,body{font-family:-apple-system,'SF Pro Display','Noto Sans TC',system-ui,sa
 .lot-choice small{display:block;margin-top:2px;color:var(--muted);font-size:11px;font-weight:400}
 .lot-count{margin-left:auto;text-align:right}
 .lot-summary{display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px 10px;margin:9px 2px;color:var(--muted);font-size:12px}
+.lot-averages{margin:10px 0;padding:12px;border:1px solid var(--border);border-radius:12px;background:var(--surface2);font-size:13px}
+.lot-average-row{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:3px 10px}
+.lot-average-row strong{font-size:16px;font-variant-numeric:tabular-nums}
+.lot-average-meta,.lot-averages details{color:var(--muted);font-size:12px}
+.lot-average-meta{margin-top:4px}
+.lot-averages summary{cursor:pointer;padding:12px 0;min-height:44px;color:var(--text)}
+.lot-averages details .lot-average-row,.lot-sale-average{padding-top:6px}
 .strategy-toolbar,.strategy-title,.strategy-reference{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .strategy-toolbar{margin:6px 0 12px}
 .strategy-toolbar .cost-note{margin:0;flex:1}
@@ -240,7 +247,7 @@ html,body{font-family:-apple-system,'SF Pro Display','Noto Sans TC',system-ui,sa
 /* ============================================================
    ===============  設定區（要改參數改這裡）  ==================
    ============================================================ */
-var APP_VER="v10.11";       /* 本檔版本，改動時請一併更新 */
+var APP_VER="v10.12";       /* 本檔版本，改動時請一併更新 */
 var GAS_VER="v13";         /* 需搭配的 Apps Script 版本（?action=ping 可驗證）*/
 
 /* 網路逾時與輪詢間隔（毫秒）。任何一次「更新報價」都不會超過 REFRESH_TIMEOUT_MS，
@@ -1741,12 +1748,30 @@ function toggleLot(id){
   }
   updTot();
 }
+function selectedLotAverages(lots,sale,cur,unit){
+  var qty=0,cost=0,steps="",sharesPerUnit=cur==="TWD"?1000:1;
+  function unitPrice(basis,count){
+    return H((unit==="枚"?"每枚 ":"每股 ")+holdingPrice(basis/count/sharesPerUnit,cur));
+  }
+  lots.forEach(function(lot,i){
+    qty+=lot.r;cost+=lot.r*lot.p;
+    if(lots.length>1)steps+='<div class="lot-average-row"><span>'+(i?"前 "+(i+1)+" 批":"第 1 批")+' · '+H(fmQ(qty)+" "+unit)+'</span><span>'+unitPrice(cost,qty)+'</span></div>';
+  });
+  var h='<section class="lot-averages" aria-label="已選批次持倉均價"><div class="lot-average-row"><b>已選 '+lots.length+' 批持倉均價</b><strong>'+unitPrice(cost,qty)+'</strong></div>';
+  h+='<div class="lot-average-meta">合計 '+H(fmQ(qty)+" "+unit)+' · 含買入手續費</div>';
+  var matched=sale.selectedQty+sale.averageQty,tolerance=Number.EPSILON*Math.max(qty,matched)*64;
+  if(matched>0&&(sale.averageQty>tolerance||Math.abs(qty-sale.selectedQty)>tolerance)){
+    h+='<div class="lot-average-row lot-sale-average"><span>本次賣出成本均價 · '+H(fmQ(matched)+" "+unit)+'</span><b>'+unitPrice(sale.cb,matched)+'</b></div>';
+  }
+  if(steps)h+='<details'+(F.showLotAverages?' open':'')+' ontoggle="if(this.isConnected)F.showLotAverages=this.open"><summary>逐批累計均價</summary>'+steps+'</details>';
+  return h+'</section>';
+}
 function buildLotsHtml(){
   if(F.action!=="sell"||!F.symbol)return"";
   var sym=formSymbol(),ls=openLots(sym,F.id||null,F.date+" "+(F.tm||"00:00"));
   if(!ls.length)return'<p class="opt-note">'+esc(sym)+' 在這個時間沒有可平倉的買入批次。</p>';
-  var avail=new Set(ls.map(function(b){return String(b.id)}));
-  F.lots=(F.lots||[]).map(String).filter(function(id){return avail.has(id)});
+  var avail=new Map(ls.map(function(b){return [String(b.id),b]}));
+  F.lots=Array.from(new Set((F.lots||[]).map(String))).filter(function(id){return avail.has(id)});
   var tw=F.cur==="TWD",ps=moneySign(F.cur),mul=tw?1000:1,f=tw?fmTW:fm,un=tw?"張":F.type==="crypto"?"枚":"股";
   var sale=matchSpotSale(ls.map(function(b){return Object.assign({},b)}),
     {qty:+F.qty||0,price:+F.price||0,cur:F.cur,fee:fFee(),lots:F.lots});
@@ -1758,6 +1783,7 @@ function buildLotsHtml(){
     h+='<span class="lot-check" aria-hidden="true">'+(sel>=0?sel+1:"")+'</span><span>成本 @'+holdingPrice(b.p/mul,F.cur)+(b.m?' <span class="badge mgn-bg">融</span>':'')+'<small>'+esc(b.d)+'</small></span>';
     h+='<span class="lot-count">剩 '+fmQ(b.r)+' '+un+(m?'<small>'+(m.selected?'指定':'均價分攤')+' '+fmQ(m.qty)+' '+un+'</small>':'')+'</span></button>';
   }
+  if(F.lots.length)h+=selectedLotAverages(F.lots.map(function(id){return avail.get(id)}),sale,F.cur,un);
   if(sale.qty>0){
     h+='<div class="lot-summary"><span>'+spotSaleMethod(sale)+(sale.um>0?' · 缺 '+fmQ(sale.um)+' '+un:'')+'</span>';
     if(sale.price>0&&sale.matches.length)h+='<span>預估已實現 <b style="color:'+(sale.pnl>=0?'var(--up)':'var(--down)')+'">'+(sale.pnl>=0?'+':'-')+ps+f(Math.abs(sale.pnl))+'</b></span>';
