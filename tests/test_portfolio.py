@@ -70,154 +70,189 @@ class PortfolioTests(unittest.TestCase):
         self.page.get_by_title("選單").click()
         self.page.locator(".dd-item").filter(has_text=text).click()
 
-    def test_broker_assignment_same_stock_and_sell_form(self):
+    def empty_custom_book(self):
+        self.page.wait_for_function("S.synced && !S.syncing && !S.pBusy && !S._syT")
+        self.page.evaluate("S.tr=[];S.pr={};sv(TK,[]);sv(PK,{});sv(HK,[]);S.v='home';render()")
+
+    def set_wallet(self, amount):
         p = self.page
-        expect(p.get_by_role("region", name="現金與融資")).to_contain_text("待確認券商")
-        p.get_by_role("button", name="管理現金與券商").click()
-        p.get_by_role("button", name="指定交易券商").click()
-        p.locator('input[value="lot1"]').check()
-        p.get_by_role("button", name="勾選的交易歸入 國泰複委託").click()
-        p.once("dialog", lambda dialog: dialog.accept())
-        p.get_by_role("button", name="其餘待確認交易全歸 IBKR").click()
-        self.assertEqual(p.evaluate("S.tr.map(t=>t.broker)"), ["CATHAY", "IBKR", "IBKR"])
-        self.assertEqual(p.evaluate("calc().cl[0].pnl"), 9)
-        p.evaluate("quickTrade('DEMO','sell')")
-        expect(p.locator("#lotsBox .lot-choice")).to_have_count(1)
-        expect(p.locator("#lotsBox .lot-choice")).to_have_attribute("data-lot", "lot2")
-        p.get_by_label("交易券商").select_option("CATHAY")
-        expect(p.locator("#lotsBox .lot-choice")).to_have_attribute("data-lot", "lot1")
-        expect(p.locator("#fFeeNote")).to_contain_text("國泰成交單")
-        p.locator("#f_p").fill("18")
-        p.locator("#f_q").fill("1")
+        p.get_by_role("button", name="修改餘額", exact=True).click()
+        p.get_by_label("IBKR 目前現金餘額").fill(str(amount))
+        p.get_by_role("button", name="儲存", exact=True).click()
+
+    def test_simple_wallet_margin_purchase_sale_and_correction(self):
+        p = self.page
+        self.empty_custom_book()
+        self.set_wallet(3000)
+        cash = p.get_by_role("region", name="現金持倉").locator("[data-cash]")
+        expect(cash).to_have_text("US$3,000.00")
+        expect(p.locator(".alloc-row").filter(has_text="現金")).to_contain_text("100.00%")
+        p.locator(".fab").click()
+        expect(p.get_by_label("交易券商")).to_have_count(0)
+        p.locator("#f_s").fill("SAMPLE")
+        p.locator("#f_p").fill("100")
+        p.locator("#f_q").fill("100")
+        p.get_by_role("button", name="📈 融資").click()
+        expect(p.get_by_label("這筆融資比例")).to_have_value("100")
+        p.locator("#f_fe").fill("0")
+        p.locator("#sbtn").click()
+        p.locator(".nb").filter(has_text="總覽").click()
+        expect(cash).to_have_text("−US$7,000.00")
+        expect(p.locator(".funding-strip")).to_contain_text("3.33 倍")
+        expect(p.locator(".port-val")).to_have_text("$3,000.00")
+        expect(p.locator(".alloc-row").filter(has_text="現金")).to_have_count(0)
+        p.get_by_role("button", name="＋ 新增持股").click()
+        self.assertEqual(p.locator("form.asset-form input:not([type=checkbox])").count(), 3)
+        p.get_by_label("股票代號").fill("PASSIVE")
+        p.get_by_label("股數", exact=True).fill("10")
+        p.get_by_label("每股現價").fill("50")
+        p.get_by_role("button", name="儲存", exact=True).click()
+        expect(p.locator(".port-val")).to_have_text("$3,500.00")
+        expect(cash).to_have_text("−US$7,000.00")
+        expect(p.locator(".ct-row")).to_contain_text("US$500.00")
+        expect(p.locator(".alloc-row").filter(has_text="國泰 · PASSIVE")).to_contain_text("4.76%")
+        risks = p.evaluate("financeTotals(calc())")
+        self.assertAlmostEqual(risks["ibLev"], 10000/3000)
+        self.assertAlmostEqual(risks["totalLev"], 1+7000/3500)
+        self.assertEqual(risks["ibDebt"], 7000)
+        self.assertEqual(p.evaluate("[S.tr.length,buildChartSeries(ld(HK,[])).at(-1).eq,buildChartSeries(ld(HK,[])).at(-1).pnl]"), [1,3500,0])
+        self.set_wallet(-6500)
+        p.evaluate("quickTrade('SAMPLE','sell')")
+        p.locator("#f_p").fill("110")
+        p.locator("#f_q").fill("10")
         p.locator("#f_fe").fill("1")
         p.locator("#sbtn").click()
-        self.assertEqual(p.evaluate("calc().cl.at(-1).pnl"), 6)
-        self.assertEqual(p.evaluate("S.tr.at(-1).broker"), "CATHAY")
-        self.assertFalse(p.evaluate("Boolean(S.tr.at(-1).feeModel)"))
-        self.assertEqual(p.evaluate("openLots('DEMO',null,null,'IBKR')[0].r"), 1)
-
-    def test_cash_repayment_through_phone_form_and_reload(self):
-        p = self.page
-        p.wait_for_function("S.synced && !S.syncing && !S.pBusy && !S._syT")
-        p.evaluate("""() => {
-          const lot=(id,symbol,qty,price,broker,extra={})=>({id,symbol,qty,price,broker,action:'buy',
-            type:'stock',cur:'USD',date:'2026-11-01',tm:'10:00',...extra});
-          storeTrades([lot('a','ALFA',10,10,'IBKR'),lot('c','ALFA',10,30,'CATHAY'),
-            lot('b','FUND',12,10,'IBKR',{fd:'margin'}),
-            lot('s','ALFA',2,20,'IBKR',{action:'sell',date:'2026-11-12'})]);
-          S.pr={ALFA:{p:20},FUND:{p:10}};sv(PK,S.pr);S.rate=32;render()
-        }""")
-        p.get_by_role("button", name="管理現金與券商").click()
-        p.get_by_role("button", name="設定 IBKR 餘額").click()
-        p.get_by_label("生效日期").fill("2026-11-10")
-        expect(p.get_by_label("餘額來源")).to_have_value("net")
-        p.get_by_label("現金金額").fill("-110")
-        p.get_by_role("button", name="儲存餘額").click()
-        p.get_by_role("group", name="現金幣別").get_by_role("button", name="TWD").click()
-        p.get_by_role("button", name="設定 國泰複委託 餘額").click()
-        p.get_by_label("現金金額").fill("3200")
-        p.get_by_role("button", name="儲存餘額").click()
-        self.assertEqual(p.evaluate("accountCash(calc().accounts,'IBKR','USD')"), 50)
-        self.assertIsNone(p.evaluate("accountCash(calc().accounts,'CATHAY','USD')"))
-
-        def state():
-            return p.evaluate("""() => {const pf=calc(),r=financeTotals(pf),f=pf.op.find(x=>x.s==='FUND');
-              return [f.q,f.c,pf.cl[0].pnl,f.db,accountCash(pf.accounts,'IBKR','USD'),r.IBKR.equity,
-                r.IBKR.leverage,r.total.equity,r.total.leverage,S.tr.length]}""")
-
-        before = state()
-        self.assertEqual(before[:6], [12,120,20,120,50,210])
-        self.assertAlmostEqual(before[6], 1+70/210)
-        self.assertAlmostEqual(before[7], 510)
-        self.assertAlmostEqual(before[8], 1+70/510)
-        p.get_by_role("button", name="登記 IBKR 融資還款").click()
-        p.get_by_label("記帳幣別").select_option("USD")
-        p.get_by_label("要償還的持倉").select_option("FUND")
-        p.get_by_label("還款金額").fill("30")
-        if os.getenv("SCREENSHOT_DIR"):
-            out = Path(os.environ["SCREENSHOT_DIR"])
-            out.mkdir(exist_ok=True, parents=True)
-            p.screenshot(path=out / f"repayment-{self.browser.browser_type.name}-{p.viewport_size['width']}.png")
-        self.assertLessEqual(p.evaluate("document.querySelector('.scr').scrollWidth"), p.viewport_size["width"])
-        p.get_by_role("button", name="儲存還款").click()
-        after = state()
-        self.assertEqual(after, before[:3]+[90,20]+before[5:])
-        p.wait_for_function("!S.syncing && !S._syT", timeout=15000)
+        p.locator(".nb").filter(has_text="總覽").click()
+        expect(cash).to_have_text("−US$5,401.00")
+        p.wait_for_function("!S._syT && !S.syncing && !S.pBusy", timeout=20000)
         p.reload()
-        self.assertEqual(state()[0:7], after[0:7])
-        p.get_by_role("button", name="管理現金與券商").click()
-        p.once("dialog", lambda dialog: dialog.accept())
-        p.locator(".card").filter(has_text="FUND 融資還款").get_by_role("button", name="撤銷這筆紀錄").click()
-        self.assertEqual(state()[:7], before[:7])
+        expect(cash).to_have_text("−US$5,401.00")
+        expect(p.locator(".ct-row")).to_contain_text("PASSIVE")
 
-    def test_currency_cash_checkpoint_options_fees_and_later_sales(self):
-        out = self.page.evaluate("""() => {
-          const base={type:'stock',cur:'USD',symbol:'FUND',action:'buy',price:10,qty:10,broker:'IBKR',date:'2026-11-01',tm:'10:00'};
-          const contract='OPT:TEST:2026-12-18:C:20:100', make=(id,day,extra)=>({...base,id,date:'2026-11-'+day,...extra});
-          const tr=[make('b','01',{fd:'margin'}),make('c','01',{broker:'CATHAY'}),
-            make('o','03',{type:'option',symbol:contract,qty:1,price:1,action:'sell',effect:'open',fee:2}),
-            make('s','05',{qty:5,price:12,action:'sell',fee:1}),make('tw','05',{broker:'CATHAY',symbol:'9999',cur:'TWD',price:5,qty:.1,fee:2}),
-            make('crypto','05',{type:'crypto',symbol:'COIN',price:20,qty:2})];
-          function event(kind,day,amount,extra={}) {return {kind,amount,cur:'USD',broker:'IBKR',
-            date:'2026-11-'+day,tm:'10:00',at:+day,...extra}}
-          const pr={'@account:base':event('balance','02',-70,{basis:'net'}),
-            '@account:tw':event('balance','02',1000,{cur:'TWD',broker:'CATHAY',basis:'cash'}),
-            '@account:pay':event('repay','04',40,{symbol:'FUND'})};
-          const original=[S.tr,S.pr];try{
-            S.tr=tr;S.pr=pr;let pf=calc(),f=pf.op.find(p=>p.s==='FUND'),book=pf.accounts;
-            let result=[accountCash(book,'IBKR','USD'),accountCash(book,'CATHAY','TWD'),f.db,
-              pf.cl.find(c=>c.id==='s').pnl,financeTotals(pf).IBKR.borrowed,book.problems.size];
-            const same=event('balance','05',5,{basis:'cash'});S.pr['@account:reset']=same;
-            result.push(accountCash(calc().accounts,'IBKR','USD'));
-            delete S.pr['@account:reset'];S.pr['@account:pay']={voided:true,at:11};
-            result.push(calc().op.find(p=>p.s==='FUND').db,accountCash(calc().accounts,'IBKR','USD'));
-            S.pr['@account:pay']=event('repay','04',999,{symbol:'FUND'});
-            result.push(calc().accounts.problems.size,calc().accounts.paid.get('@account:pay'));
-            return result;
-          }finally{[S.tr,S.pr]=original}
-        }""")
-        self.assertEqual(out, [117,498,30,9,0,0,5,50,137,1,100])
-
-    def test_cash_only_backup_import_and_sync(self):
+    def test_simple_cathay_separates_existing_shares_without_fake_trades(self):
         p = self.page
         p.wait_for_function("S.synced && !S.syncing && !S.pBusy && !S._syT")
-        p.evaluate("S.tr=[];S.pr={};sv(TK,[]);sv(PK,{});localStorage.removeItem(DAY_PREFIX+localDate());S._backupDay=null;render()")
-        expect(p.get_by_role("region", name="現金與融資")).to_be_visible()
+        before = p.evaluate("JSON.stringify(S.tr)")
+        p.get_by_role("button", name="＋ 新增持股").click()
+        p.locator("#ct_symbol").fill("DEMO")
+        p.locator("#ct_qty").fill("1.5")
+        p.locator("#ct_price").fill("24")
+        expect(p.locator("#ct_include")).to_be_checked()
+        p.get_by_role("button", name="儲存", exact=True).click()
+        self.assertEqual(p.evaluate("JSON.stringify(S.tr)"), before)
+        def book():
+            return p.evaluate("""() => {const pf=calc(),f=financeTotals(pf);return [pf.op[0].q,
+              pf.op[0].c,pf.cathay.map(x=>[x.qty,x.price]),pf.cl[0].pnl,f.ibEquity,f.totalEquity]}""")
+        self.assertEqual(book(), [1.5,21,[[1.5,24]],9,33,69])
+        p.locator(".ct-row").click()
+        p.get_by_label("股數", exact=True).fill("2")
+        p.get_by_label("每股現價").fill("25")
+        p.get_by_role("button", name="儲存", exact=True).click()
+        self.assertEqual(book(), [1.5,21,[[2,25]],9,33,83])
+        p.evaluate("quickTrade('DEMO','sell')")
+        p.locator("#f_t").fill("")
+        self.assertEqual(p.evaluate("openQty('DEMO')"), 1.5)
+        p.locator("#f_p").fill("20")
+        p.locator("#f_q").fill("1")
+        p.locator("#f_fe").fill("0")
+        p.locator("#sbtn").click()
+        self.assertEqual(p.evaluate("[calc().op[0].q,calc().cl.at(-1).pnl,calc().cathay[0].qty]"), [.5,6,2])
+        p.locator(".nb").filter(has_text="總覽").click()
+        p.locator(".ct-row").click()
+        p.once("dialog",lambda dialog:dialog.accept())
+        p.get_by_role("button",name="移除這檔國泰持股").click()
+        expect(p.locator(".ct-row")).to_have_count(0)
+        self.assertEqual(p.evaluate("calc().op[0].q"), .5)
+
+    def test_simple_explicit_additional_cathay_and_margin_percentage(self):
+        p = self.page
+        p.wait_for_function("S.synced && !S.syncing && !S.pBusy && !S._syT")
+        p.get_by_role("button",name="＋ 新增持股").click()
+        p.locator("#ct_symbol").fill("DEMO")
+        p.locator("#ct_qty").fill("2")
+        p.locator("#ct_price").fill("15")
+        p.locator("#ct_include").uncheck()
+        p.get_by_role("button",name="儲存",exact=True).click()
+        self.assertEqual(p.evaluate("[calc().op[0].q,financeTotals(calc()).totalEquity]"), [3,96])
+        p.locator(".hold").filter(has_text="DEMO").click()
+        p.get_by_role("button",name="調整融資比例").click()
+        p.locator("#fund_pct").fill("25")
+        p.get_by_role("button",name="儲存",exact=True).click()
+        self.assertEqual(p.evaluate("[calc().op[0].db,calc().op[0].c,calc().op[0].q,calc().cl[0].pnl,S.tr.length]"), [10.5,42,3,9,3])
+        p.evaluate("set({v:'home'})")
+        self.set_wallet(20)
+        p.evaluate("quickTrade('DEMO','buy')")
+        p.get_by_role("button", name="📈 融資").click()
+        p.locator("#f_margin").fill("40")
+        p.locator("#f_p").fill("10")
+        p.locator("#f_q").fill("1")
+        p.locator("#f_fe").fill("0")
+        p.locator("#sbtn").click()
+        self.assertEqual(p.evaluate("[S.tr.at(-1).marginPct,calc().op[0].db,accountCash(calc().accounts,'IBKR','USD')]"), [40,14.5,10])
+
+    def test_simple_wallet_old_data_cash_fees_options_and_currencies(self):
+        p=self.page
+        out=p.evaluate("""() => {
+          const old=[S.tr,S.pr,S.cur,S.rate,S.jpyRate],base={symbol:'FUND',type:'stock',action:'buy',
+            price:10,qty:10,cur:'USD',date:'2026-11-01',tm:'10:00'},contract='OPT:SAMPLE:2026-12-18:C:15:100';
+          const row=(id,day,extra={})=>({...base,id,date:'2026-11-'+day,...extra});
+          const ev=(kind,day,amount,extra={})=>({kind,amount,broker:'IBKR',cur:'USD',date:'2026-11-'+day,tm:'10:00',at:+day,...extra});
+          try{
+            S.cur='USD';S.rate=32;S.jpyRate=100;
+            S.tr=[row('loan','01',{fd:'margin'}),row('ct','01',{broker:'CATHAY'}),
+              row('opt','03',{type:'option',effect:'open',action:'sell',symbol:contract,qty:1,price:1,fee:2}),
+              row('sell','05',{action:'sell',qty:5,price:12,fee:1}),
+              row('buy','06',{symbol:'CASHBUY',qty:1,fee:.5}),
+              row('tw','03',{symbol:'9999',cur:'TWD',qty:.1,price:5,fee:2}),
+              row('jp','03',{symbol:'1234.T',cur:'JPY',qty:2,price:10,fee:1}),
+              row('coin','03',{symbol:'COIN',type:'crypto'})];
+            S.pr={FUND:{p:11},'@account:old':ev('balance','02',-70,{basis:'net'}),
+              '@account:repay':ev('repay','04',40,{symbol:'FUND'}),
+              '@account:twd':ev('wallet','02',1000,{cur:'TWD'}),'@account:jpy':ev('wallet','02',100,{cur:'JPY'})};
+            function result(){const p=calc(),b=p.accounts;return [accountCash(b,'IBKR','USD'),accountCash(b,'IBKR','TWD'),
+              accountCash(b,'IBKR','JPY'),p.op.find(x=>x.s==='FUND').db,p.cathay[0].qty,p.cl[0].pnl]}
+            const r=[result()];S.pr['@account:old']={...S.pr['@account:old'],basis:'cash',amount:30};r.push(result());
+            S.tr.find(t=>t.id==='buy').fee=2;r.push(result()[0]);S.tr=S.tr.filter(t=>t.id!=='buy');r.push(result()[0]);
+            S.pr['@account:later']=ev('wallet','07',25);S.tr.find(t=>t.id==='sell').price=15;r.push(result()[0]);
+            return r;
+          }finally{[S.tr,S.pr,S.cur,S.rate,S.jpyRate]=old}
+        }""")
+        self.assertEqual(out, [[76.5,498,79,30,10,9],[76.5,498,79,30,10,9],75,87,25])
+
+    def test_wallet_tracks_new_trades_before_first_correction(self):
+        p = self.page
+        self.empty_custom_book()
+        p.evaluate("quickTrade('FUND','buy')")
+        p.locator("#f_p").fill("10")
+        p.locator("#f_q").fill("2")
+        p.locator("#f_fe").fill("1")
+        p.locator("#sbtn").click()
+        p.locator(".nb").filter(has_text="總覽").click()
+        expect(p.locator("[data-cash]")).to_have_text("−US$21.00")
+        self.set_wallet(300)
+        self.assertEqual(p.evaluate("accountCash(calc().accounts,'IBKR','USD')"),300)
+        self.assertEqual(p.evaluate("accountMinute({...S.tr[0],tm:''})"),"2026-11-20 01:23")
+
+    def test_simple_cash_only_backup_import_and_sync(self):
+        p=self.page
+        self.empty_custom_book()
+        p.evaluate("localStorage.removeItem(DAY_PREFIX+localDate());S._backupDay=null")
         self.menu("匯入合併")
-        entry = dict(kind="balance", broker="IBKR", cur="USD", amount=25, at=1,
-                     date="2026-11-10", tm="10:00", basis="cash")
-        src = {"trades": [], "prices": {"@account:opening": entry}}
-        p.locator("#imp_file").set_input_files(dict(name="cash.json", mimeType="application/json", buffer=json.dumps(src).encode()))
-        p.get_by_role("button", name="補入 1 筆").click()
-        expect(p.get_by_role("region", name="現金與融資")).to_contain_text("US$25.00")
-        self.assertEqual(p.evaluate("ld(backupDays()[0],{}).prices['@account:opening'].amount"), 25)
-        self.assertEqual(p.evaluate("buildChartSeries(ld(HK,[])).at(-1).eq"), 25)
-        self.assertEqual(p.evaluate("buildChartSeries(ld(HK,[])).at(-1).pnl"), 0)
+        cash=dict(kind="balance",broker="IBKR",basis="net",cur="USD",amount=25,date="2026-11-01",tm="10:00",at=1)
+        holding=dict(kind="cathay",symbol="DEMO",cur="USD",qty=2,price=10,date="2026-11-01",tm="10:15",at=2)
+        src={"trades":[],"prices":{"@account:opening":cash,"@account:cathay-DEMO":holding}}
+        p.locator("#imp_file").set_input_files(dict(name="cash.json",mimeType="application/json",buffer=json.dumps(src).encode()))
+        p.get_by_role("button",name="補入 2 筆").click()
+        expect(p.locator("[data-cash]")).to_have_text("US$25.00")
+        self.assertEqual(p.evaluate("ld(backupDays()[0],{}).prices['@account:opening'].amount"),25)
+        self.assertIsNone(p.evaluate("o=>parseImport(JSON.stringify({trades:[],prices:{\"@account:unexpected\":o}}))",holding))
         self.assertTrue(p.evaluate("needPush({pr:{}},{pr:S.pr})"))
         self.assertEqual(p.evaluate("quoteAge()"), None)
-        p.route("https://open.er-api.com/**", lambda route: route.fulfill(json={"rates": {"TWD": 31}}))
+        p.route("https://open.er-api.com/**",lambda route: route.fulfill(json={"rates":{"TWD":31}}))
         p.evaluate("S._fxTry=0;fetchPrices(true)")
         p.wait_for_function("ld(HK,[]).at(-1).r===31")
-        self.assertEqual(p.evaluate("S.cur='TWD';buildChartSeries(ld(HK,[])).at(-1).eq"), 775)
-
-    def test_full_repayment_keeps_historical_purchase_and_cost(self):
-        p = self.page
-        p.wait_for_function("S.synced && !S.syncing && !S.pBusy && !S._syT")
-        p.evaluate("""() => {
-          const trade={...S.tr[0],id:'funded',symbol:'FUND',fd:'margin',broker:'IBKR'};
-          storeTrades([trade]);S.pr={'@account:cash':{kind:'balance',basis:'cash',broker:'IBKR',
-            cur:'USD',date:'2026-02-01',tm:'09:00',amount:30,at:1}};sv(PK,S.pr);
-          S.det='FUND';set({v:'det'});
-        }""")
-        expect(p.get_by_text("全數融資", exact=True)).to_be_visible()
-        p.get_by_role("button", name="用 IBKR 現金償還融資").click()
-        p.get_by_role("button", name="填入目前可還金額").click()
-        expect(p.get_by_label("還款金額")).to_have_value("22")
-        p.get_by_role("button", name="儲存還款").click()
-        p.evaluate("S.det='FUND';set({v:'det'})")
-        expect(p.get_by_text("全數現金", exact=True)).to_be_visible()
-        self.assertEqual(p.evaluate("""[S.tr.length,S.tr[0].fd,calc().op[0].c,calc().op[0].q,
-            accountCash(calc().accounts,'IBKR','USD'),calc().cl.length]"""), [1,"margin",22,2,8,0])
+        self.assertEqual(p.evaluate("S.cur='TWD';const h=buildChartSeries(ld(HK,[])).at(-1);[h.eq,h.pnl]"),[1395,0])
+        self.assertEqual(p.evaluate("Object.keys(parseImport(JSON.stringify(backupData())).accounts).length"),2)
 
     def test_mobile_trade_edit_delete_reopen_undo(self):
         p = self.page

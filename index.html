@@ -198,24 +198,33 @@ html,body{font-family:-apple-system,'SF Pro Display','Noto Sans TC',system-ui,sa
 .trade-note-field textarea{display:block;margin:6px 0;min-height:64px;resize:vertical;font-size:16px}
 .trade-note-field textarea:not(:placeholder-shown)+button{display:none}
 .trade-note{margin-top:5px;font-size:12px;line-height:1.5;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere}
-.account-card h2{font-size:17px;margin:0}
-.account-top,.account-line{display:flex;align-items:center;justify-content:space-between;gap:10px}
-.account-line{padding:9px 0;border-bottom:1px solid var(--border);font-size:13px}
-.account-line strong{overflow-wrap:anywhere;text-align:right}
-.account-card .perf-tabs{margin:0}
-.account-card .opt-note,.account-page .opt-note{font-size:13px}
-.account-card .bs,.account-page .bs,.account-page .bp{width:100%;min-height:44px;margin-top:8px}
-.account-page label,#brokerField{display:block;font-size:13px;color:var(--muted);margin-bottom:12px}
-.account-page label .inp,#brokerField .inp{font-size:16px;margin-top:5px;width:100%;min-width:0}
-.account-page .trade-grid label{margin-bottom:0;min-width:0}
-.account-page .account-choice{display:flex;align-items:center;gap:10px;min-height:44px;border-bottom:1px solid var(--border);font-size:13px;margin:0}
-.account-choice input{width:19px;height:19px;flex:none;accent-color:var(--up)}
-.account-page .account-choice small{display:block;color:var(--muted);margin:3px 0}
-.account-page .account-choice span{color:var(--text)}
-#brokerField[hidden]{display:none}
+.manual-assets h2{font-size:16px}
+.asset-head,.asset-line,.funding-strip{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.asset-head .perf-tabs{margin:0}
+.cash-tabs .perf-tab{min-height:36px;padding:5px 10px}
+.asset-line{border-top:1px solid var(--border);margin-top:8px;padding:10px 0 0;min-width:0}
+.asset-line small,.split-check small{display:block;font-size:12px;color:var(--muted);margin:3px 0}
+.asset-line strong{display:block;font-size:16px;overflow-wrap:anywhere}
+.asset-link{border:0;background:transparent;font:inherit;font-size:13px;font-weight:600;color:var(--blue);cursor:pointer;min-height:44px;padding:0 4px}
+.ct-row{width:100%;background:transparent;border:0;border-top:1px solid var(--border);text-align:left;color:var(--text);font:inherit;cursor:pointer}
+.ct-row strong{text-align:right}
+.asset-form label{display:block;font-size:13px;color:var(--muted);margin-bottom:12px}
+.asset-form .inp{display:block;margin-top:5px;font-size:16px;min-width:0}
+.asset-form .trade-grid label{margin:0}
+.asset-form .split-check{display:flex;align-items:center;gap:10px;min-height:44px}
+.split-check input{width:18px;height:18px;accent-color:var(--up);flex:none}
+.asset-form .bp,.asset-form .bs{width:100%;min-height:44px;margin-top:8px}
+.funding-strip{font-size:12px;flex-wrap:wrap}
+.funding-strip span{color:var(--muted)}
+.funding-strip b{color:var(--text)}
+.alloc-body{display:grid;grid-template-columns:minmax(88px,0.85fr) minmax(0,1.2fr);align-items:center;gap:12px}
+.alloc-body svg{width:100%;max-width:160px;height:auto}
+.alloc-row{display:grid;grid-template-columns:7px minmax(0,1fr) auto;align-items:center;gap:3px 6px;margin:6px 0;font-size:11px}
+.alloc-row small{grid-column:2/-1;color:var(--muted)}
+.alloc-row b{overflow-wrap:anywhere}
 .trade-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:10px}
 .trade-filters select.inp{min-width:0;padding:9px 10px;font-size:13px}
-#optionForm select.inp,.trade-filters select.inp,.account-page select.inp,#brokerField select.inp{-webkit-appearance:none;appearance:none;color-scheme:dark;color:var(--text);background-color:var(--surface2);padding-right:32px;
+#optionForm select.inp,.trade-filters select.inp,.asset-form select.inp{-webkit-appearance:none;appearance:none;color-scheme:dark;color:var(--text);background-color:var(--surface2);padding-right:32px;
   background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);
   background-position:right 16px center,right 10px center;background-size:6px 6px;background-repeat:no-repeat}
 .opt-note{font-size:12px;line-height:1.65;color:var(--muted);margin:8px 0}
@@ -262,7 +271,7 @@ html,body{font-family:-apple-system,'SF Pro Display','Noto Sans TC',system-ui,sa
 /* ============================================================
    ===============  設定區（要改參數改這裡）  ==================
    ============================================================ */
-var APP_VER="v10.13.1";       /* 本檔版本，改動時請一併更新 */
+var APP_VER="v10.14";       /* 本檔版本，改動時請一併更新 */
 var GAS_VER="v13";         /* 需搭配的 Apps Script 版本（?action=ping 可驗證）*/
 
 /* 網路逾時與輪詢間隔（毫秒）。任何一次「更新報價」都不會超過 REFRESH_TIMEOUT_MS，
@@ -723,7 +732,7 @@ function parseImport(txt){
   if(!Array.isArray(rows)||!deleted||typeof deleted!=="object"||Array.isArray(deleted))return null;
   if(!rows.every(validImportTrade))return null;
   var prices=parseJ(v.prices,{}),entries=accountEntries(prices);
-  if(Object.entries(entries).some(function(pair){return !validAccountEntry(pair[1])}))return null;
+  if(Object.entries(entries).some(function(pair){return !validAccountEntry(pair[1],pair[0])}))return null;
   return {tr:cleanTr(rows.filter(function(t){return !Object.prototype.hasOwnProperty.call(deleted,t.id)})),del:{},accounts:entries}}
 function validSymbol(s){return typeof s==="string"&&/^[A-Za-z0-9.^_:=/-]+$/.test(s)&&!(s in Object.prototype)&&s!=="__proto__"}
 function validTradeId(id){return (typeof id==="string"||typeof id==="number")&&/^[A-Za-z0-9._:-]+$/.test(id)&&!(id in Object.prototype)}
@@ -735,7 +744,8 @@ function validImportTrade(t){
     &&(!t.date||validTradeDay(t.date))&&(!t.tm||/^([01]\d|2[0-3]):[0-5]\d$/.test(t.tm))
     &&(!t.action||t.action==="buy"||t.action==="sell")&&(!t.cur||t.cur==="USD"||t.cur==="TWD"||(t.cur==="JPY"&&isJP(t.symbol)))
     &&(!t.lots||(Array.isArray(t.lots)&&t.lots.every(validTradeId)))
-    &&[t.fee,t.fr,t.u].every(function(v){return v==null||isFinite(+v)});
+    &&(t.marginPct==null||(isMargin(t)&&Number.isFinite(t.marginPct)&&t.marginPct>=0&&t.marginPct<=100))
+    &&[t.fee,t.fr,t.u,t.enteredAt].every(function(v){return v==null||isFinite(+v)});
 }
 /* GAS v12 permanently honours deleted IDs. An explicit local recovery gets
    a stable replacement ID so repeated previews and syncs stay idempotent. */
@@ -752,7 +762,7 @@ function missingRows(src,recover){
   });
 }
 function importPreview(obj){
-  var accounts=Object.keys(obj.accounts||{}).filter(function(k){return !S.pr[k]&&!obj.accounts[k].voided&&validAccountEntry(obj.accounts[k])});
+  var accounts=Object.keys(obj.accounts||{}).filter(function(k){return !S.pr[k]&&!obj.accounts[k].voided&&validAccountEntry(obj.accounts[k],k)});
   S.imp={src:obj,add:missingRows(obj,!!obj.recover).sort(trCmp),accounts:accounts};render()}
 function importApply(){
   if(!S.imp)return;
@@ -829,261 +839,257 @@ function brokerOf(t){
   return t.type!=="option"&&!isMargin(t)&&t.broker==="CATHAY"?"CATHAY":"IBKR";
 }
 function brokerName(b){return b==="CATHAY"?"國泰複委託":b==="IBKR"?"IBKR":"其他"}
-function pendingBroker(t){return t.type!=="crypto"&&t.type!=="option"&&!isMargin(t)&&!["IBKR","CATHAY"].includes(t.broker)}
+function marginPercent(t){return isMargin(t)?(t.marginPct==null?100:Number(t.marginPct)):0}
 /* GAS v13 already merges timestamped entries by key. A reserved prefix keeps
    cash checkpoints and repayments separate from every valid quote symbol. */
 function isAccountKey(k){return /^@account:[A-Za-z0-9._-]+$/.test(k)}
 function accountEntries(prices){return Object.fromEntries(Object.entries(prices||{}).filter(function(pair){return isAccountKey(pair[0])}))}
-function validAccountEntry(e){
+function validAccountEntry(e,key){
   if(!e||!Number.isFinite(e.at)||e.at<=0)return false;
   if(e.voided===true)return true;
-  if(!["IBKR","CATHAY"].includes(e.broker)||!["USD","TWD"].includes(e.cur)||!validTradeDay(e.date)||
-    !/^([01]\d|2[0-3]):[0-5]\d$/.test(e.tm)||!Number.isFinite(e.amount))return false;
+  if(!validTradeDay(e.date)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(e.tm))return false;
+  if(e.recordedAt!=null&&!Number.isFinite(e.recordedAt))return false;
+  if(e.seen!=null&&(!Array.isArray(e.seen)||!e.seen.every(validTradeId)))return false;
+  if(e.kind==="cathay"){
+    if(!snapshotSymbol(e.symbol)||key!==cathayKey(e.symbol)||!["USD","TWD","JPY"].includes(e.cur)||!Number.isFinite(e.qty)||e.qty<0||
+      !Number.isFinite(e.price)||e.price<=0||!Number.isFinite(e.price*e.qty))return false;
+    var s=e.split;
+    return !s||(s.kind==="split"&&s.symbol===e.symbol&&s.cur===e.cur&&validTradeDay(s.date)&&
+      /^([01]\d|2[0-3]):[0-5]\d$/.test(s.tm)&&Number.isFinite(s.at)&&Array.isArray(s.seen)&&s.seen.every(validTradeId)&&
+      Array.isArray(s.lots)&&s.lots.every(function(l){return l&&validTradeId(l.id)&&Number.isFinite(l.qty)&&l.qty>0}));
+  }
+  if(e.kind==="funding")return ["USD","TWD","JPY"].includes(e.cur)&&validSymbol(e.symbol)&&Number.isFinite(e.ratio)&&e.ratio>=0&&e.ratio<=100;
+  if(!["IBKR","CATHAY"].includes(e.broker)||!["USD","TWD","JPY"].includes(e.cur)||!Number.isFinite(e.amount))return false;
+  if(e.kind==="wallet")return true;
   if(e.kind==="balance")return e.basis==="net"||(e.basis==="cash"&&e.amount>=0);
   return e.kind==="repay"&&e.broker==="IBKR"&&validSymbol(e.symbol)&&e.amount>0;
 }
+function snapshotSymbol(s){return typeof s==="string"&&/^[A-Z0-9][A-Z0-9.-]{0,19}$/.test(s)&&validSymbol(s)}
 function accountEvents(prices){
-  return Object.entries(accountEntries(prices)).filter(function(pair){return validAccountEntry(pair[1])&&!pair[1].voided})
-    .map(function(pair){return Object.assign({},pair[1],{key:pair[0]})}).sort(accountOrder);
+  return Object.entries(accountEntries(prices)).filter(function(pair){return validAccountEntry(pair[1],pair[0])&&!pair[1].voided})
+    .map(function(pair){return Object.assign({},pair[1],{key:pair[0]})});
 }
-function accountOrder(a,b){
-  var x=dtKey(a),y=dtKey(b);if(x!==y)return x<y?-1:1;
-  function rank(t){return t.kind?1:0}
-  var diff=rank(a)-rank(b);if(diff)return diff;
-  if(!a.kind)return trCmp(a,b);
-  return a.at-b.at||String(a.key).localeCompare(String(b.key));
+/* Preserve the original trade order within each minute. A balance entered just
+   before a new trade in that minute already includes only the known trades. */
+function stampNewTrade(t,old){
+  if(old){
+    if(old.enteredAt)t.enteredAt=old.enteredAt;
+    if(old.enteredLocal)t.enteredLocal=old.enteredLocal;
+    return;
+  }
+  var d=new Date();t.enteredAt=d.getTime();
+  t.enteredLocal=localDate(d)+" "+("0"+d.getHours()).slice(-2)+":"+("0"+d.getMinutes()).slice(-2);
+}
+function accountMinute(t){
+  if(!t.kind&&!t.tm&&typeof t.enteredLocal==="string"&&t.enteredLocal.slice(0,10)===t.date&&
+    /^\d{4}-\d{2}-\d{2} ([01]\d|2[0-3]):[0-5]\d$/.test(t.enteredLocal))return t.enteredLocal;
+  if(!t.kind&&!t.tm&&Number.isFinite(t.enteredAt)){
+    var d=new Date(t.enteredAt);
+    if(localDate(d)===t.date)return t.date+" "+("0"+d.getHours()).slice(-2)+":"+("0"+d.getMinutes()).slice(-2);
+  }
+  return dtKey(t);
+}
+function ledgerTimeline(trades,events){
+  if(!events.length)return trades.slice().sort(trCmp);
+  var minutes=new Map(),timeline=[],deleted=ld(DK,{});
+  function bucket(t){var k=accountMinute(t);if(!minutes.has(k))minutes.set(k,{tr:[],ev:[]});return minutes.get(k)}
+  trades.forEach(function(t){bucket(t).tr.push(t)});
+  events.forEach(function(e){bucket(e).ev.push(e)});
+  Array.from(minutes.keys()).sort().forEach(function(k){
+    var group=minutes.get(k),rest=group.tr.sort(trCmp);
+    group.ev.sort(function(a,b){return a.at-b.at||String(a.key||"").localeCompare(String(b.key||""))}).forEach(function(e){
+      var seen=e.seen&&new Set(e.seen.map(function(id){return String(restoredId(id,deleted))})),later=[];
+      rest.forEach(function(t){if(!seen||seen.has(String(t.id))||(t.enteredAt&&t.enteredAt<e.recordedAt))timeline.push(t);else later.push(t)});
+      timeline.push(e);rest=later;
+    });
+    rest.forEach(function(t){timeline.push(t)});
+  });
+  return timeline;
+}
+function positionEvents(events){
+  var out=[];events.forEach(function(e){
+    if(e.kind==="repay"||e.kind==="funding")out.push(e);
+    else if(e.kind==="cathay"&&e.split)out.push(e.split);
+  });return out;
 }
 function cashLedger(trades,events,spot,options){
-  var balances={},problems=new Map(),sales=new Map(spot.closed.map(function(c){return [c.id,c]}));
-  trades.concat(events).sort(accountOrder).forEach(function(t){
-    var broker=t.kind?t.broker:brokerOf(t),cur=t.cur||"USD";
-    if(broker==="OTHER"||!["USD","TWD"].includes(cur))return;
-    var k=broker+"-"+cur,b=balances[k]||(balances[k]={cash:null,debt:0});
-    if(t.kind==="balance"){
-      b.cash=t.amount+(t.basis==="net"?b.debt:0);b.anchor=t.key;return;
+  var balances={},sales=new Map(spot.closed.map(function(c){return [c.id,c]}));
+  var journal=events.filter(function(e){return e.kind!=="cathay"});
+  ledgerTimeline(trades,journal).forEach(function(t){
+    var broker=t.kind?(t.broker||"IBKR"):brokerOf(t),cur=t.cur||"USD";
+    if(broker==="OTHER"||!["USD","TWD","JPY"].includes(cur))return;
+    var k=broker+"-"+cur,b=balances[k]||(balances[k]={net:null,debt:0});
+    if(t.kind==="wallet"||t.kind==="balance"){
+      b.net=t.amount-(t.basis==="cash"?b.debt:0);b.anchor=t.key;return;
     }
-    var delta=0,borrow=0;
-    if(t.kind==="repay"){
-      var paid=spot.paid.get(t.key)||0;
-      if(paid+.000001<t.amount)problems.set(t.key,"交易變更後，可抵銷的借款低於原還款金額");
-      else if(b.cash===null||paid>b.cash+.000001)problems.set(t.key,"請核對還款當時的現金餘額");
-      delta=-paid;borrow=-paid;
-    }else if(t.type==="option"){
-      if(options.issues.has(t.id))return;
-      delta=(t.action==="buy"?-1:1)*trGross(t)-(+t.fee||0);
-    }else if(t.action==="buy"){
-      var cost=trGross(t)+trFee(t);
-      if(isMargin(t))borrow=cost;else delta=-cost;
-    }else{
-      borrow=-(sales.get(t.id)||{}).debtReleased||0;
-      delta=trGross(t)-trFee(t)+borrow;
-    }
-    if(b.cash!==null)b.cash+=delta;
-    b.debt=Math.max(0,b.debt+borrow);
+    if(t.kind){b.debt=Math.max(0,b.debt+(spot.debtChanges.get(t.key)||0));return}
+    if(t.type==="option"&&options.issues.has(t.id))return;
+    var gross=trGross(t),fee=t.type==="option"?Number(t.fee||0):trFee(t);
+    if(b.net===null&&broker==="IBKR"&&Number.isFinite(t.enteredAt))b.net=-b.debt;
+    if(b.net!==null)b.net+=(t.action==="buy"?-gross:gross)-fee;
+    if(t.type==="option")return;
+    if(t.action==="buy")b.debt+=(gross+fee)*marginPercent(t)/100;
+    else b.debt=Math.max(0,b.debt-((sales.get(t.id)||{}).debtReleased||0));
   });
-  return {balances:balances,events:events,problems:problems,paid:spot.paid};
+  return {balances:balances,events:events};
 }
 function accountCash(book,broker,cur){
-  var b=book.balances[broker+"-"+cur];return b&&b.cash!==null?b.cash:null;
+  var b=book.balances[broker+"-"+cur];return b?(b.net!==null?b.net:(b.debt>1e-8?-b.debt:null)):null;
+}
+function hiddenInferredDebt(pf,cur){
+  var wallet=pf.accounts.balances["IBKR-"+cur];
+  if(!wallet||wallet.net!==null)return 0;
+  return pf.op.reduce(function(sum,p){return sum+(p.cur===cur&&p.tp!=="crypto"&&isHidden(p.s)?p.db:0)},0);
 }
 function totalCash(book,cur){return (accountCash(book,"IBKR",cur)||0)+(accountCash(book,"CATHAY",cur)||0)}
+function walletCurrencies(){
+  var jp=S.tr.some(function(t){return t.cur==="JPY"})||Object.values(S.pr).some(function(e){return e&&e.cur==="JPY"&&(e.kind==="wallet"||e.kind==="cathay")});
+  return jp?["USD","TWD","JPY"]:["USD","TWD"];
+}
+function walletDisplayTotal(book){return walletCurrencies().reduce(function(sum,c){var n=totalCash(book,c);return sum+(n?toDisp(n,c):0)},0)}
+function stockValue(p){var quote=gp(p.s);return quote?quote*p.q*(p.cur==="TWD"?1000:1):p.c}
 function financeTotals(pf){
-  function blank(){return {securities:0,cash:0,debt:0,borrowed:0}}
-  var rows={IBKR:blank(),CATHAY:blank(),OTHER:blank()},total=blank(),ibDebt={USD:0,TWD:0};
+  var ibEquity=toDisp(pf.options.value,"USD"),ibDebt=0,totalEquity=ibEquity,otherDebt=0,positive=0;
   pf.op.forEach(function(p){
-    var mark=gp(p.s),mul=p.cur==="TWD"?1000:1;
-    p.lots.forEach(function(l){
-      var row=rows[l.broker],debt=l.r*l.m;
-      row.securities+=toDisp(l.r*(mark?mark*mul:l.p),p.cur);row.debt+=toDisp(debt,p.cur);
-      if(l.broker==="IBKR"&&Object.hasOwn(ibDebt,p.cur))ibDebt[p.cur]+=debt;
-      else row.borrowed+=toDisp(debt,p.cur);
-    });
+    var value=toDisp(stockValue(p),p.cur),otherLoan=p.tp==="crypto"?toDisp(p.db,p.cur):0;
+    totalEquity+=value-otherLoan;
+    if(p.tp==="crypto")otherDebt+=otherLoan;else{ibEquity+=value-otherLoan;ibDebt+=otherLoan}
   });
-  rows.IBKR.securities+=toDisp(pf.options.value,"USD");
-  ["IBKR","CATHAY"].forEach(function(b){["USD","TWD"].forEach(function(c){
-    var cash=accountCash(pf.accounts,b,c)||0;
-    rows[b].cash+=toDisp(cash,c);
-    if(b==="IBKR")rows[b].borrowed+=toDisp(Math.max(0,ibDebt[c]-cash),c);
-  })});
-  Object.values(rows).forEach(function(r){Object.keys(total).forEach(function(k){total[k]+=r[k]})});
-  rows.total=total;Object.values(rows).forEach(function(r){
-    r.equity=r.securities+r.cash-r.debt;
-    r.leverage=r.equity>0?1+r.borrowed/r.equity:null;
+  walletCurrencies().forEach(function(cur){
+    var i=accountCash(pf.accounts,"IBKR",cur),c=accountCash(pf.accounts,"CATHAY",cur);
+    var ib=i?toDisp(i,cur):0,ct=c?toDisp(c,cur):0;
+    ibEquity+=ib;totalEquity+=ib+ct;ibDebt+=Math.max(0,-ib);positive+=Math.max(0,ib)+Math.max(0,ct);
   });
-  return rows;
+  pf.cathay.forEach(function(p){totalEquity+=toDisp(p.qty*p.price,p.cur)});
+  return {ibEquity:ibEquity,ibDebt:ibDebt,ibLev:ibEquity>0?1+ibDebt/ibEquity:null,
+    totalEquity:totalEquity,totalLev:totalEquity>0?1+(ibDebt+otherDebt)/totalEquity:null,positiveCash:positive};
 }
 function saveAccountPrices(next){
   backupToday();
   if(!sv(PK,next)){alert("資金紀錄尚未儲存，請檢查裝置空間。");return false}
   S.pr=next;backupToday();return true;
 }
-function brokerOptions(b){
-  return ["IBKR","CATHAY"].map(function(k){return '<option value="'+k+'"'+(k===b?' selected':'')+'>'+brokerName(k)+'</option>'}).join("");
+function cashCurrency(){var c=ld("pt_cash_cur","USD");return walletCurrencies().includes(c)?c:"USD"}
+function assetMoney(n,cur){
+  if(n==null||!Number.isFinite(n))return "—";
+  return H((n<0?"−":"")+(cur==="USD"?"US$":moneySign(cur))+fm(Math.abs(n)));
 }
-function accountMoney(v,c){return v===null?"尚未設定":H((c==="USD"?"US$":"NT$")+fm(v))}
-function cashCurrency(){return ld("pt_cash_cur","USD")==="TWD"?"TWD":"USD"}
-function cashCurrencyTabs(){
-  return '<div class="perf-tabs" role="group" aria-label="現金幣別">'+["USD","TWD"].map(function(c){
-    var on=c===cashCurrency();return '<button class="perf-tab '+(on?'on':'')+'" type="button" aria-pressed="'+on+'" onclick="sv(\'pt_cash_cur\',\''+c+'\');render()">'+c+'</button>'
+function pctValue(n){return Number.isFinite(n)?H(fm(n)+" 倍"):"—"}
+function cashTabs(){
+  return '<div class="perf-tabs cash-tabs" role="group" aria-label="現金幣別">'+walletCurrencies().map(function(c){
+    var on=c===cashCurrency();return '<button type="button" class="perf-tab '+(on?'on':'')+'" aria-pressed="'+on+'" onclick="sv(\'pt_cash_cur\',\''+c+'\');render()">'+c+'</button>'
   }).join("")+'</div>';
 }
-function accountLine(label,value){return '<div class="account-line"><span>'+label+'</span><strong>'+value+'</strong></div>'}
-function accountShell(title,back){
-  return '<div class="hdr"><button class="hib" aria-label="返回" onclick="set({v:\''+back+'\'})">‹</button><b>'+title+'</b><span class="hib"></span></div><div class="scr"><div class="cnt account-page">';
-}
-function leverageText(row){return row.leverage!==null&&Number.isFinite(row.leverage)?H(fm(row.leverage)+" 倍"):"淨值不足或缺匯率"}
-function cathayCashGap(book){return ["USD","TWD"].some(function(c){return accountCash(book,"CATHAY",c)<-.000001})}
-function accountCard(pf){
-  var b=pf.accounts,c=cashCurrency(),pending=S.tr.filter(pendingBroker).length,rows=financeTotals(pf),gap=pf.cl.some(function(t){return t.um>QE});
-  var ib=accountCash(b,"IBKR",c),ct=accountCash(b,"CATHAY",c);
-  var h='<section class="card account-card" aria-label="現金與融資"><div class="account-top"><h2>現金</h2>'+cashCurrencyTabs()+'</div>';
-  h+=accountLine("IBKR",accountMoney(ib,c))+accountLine("國泰複委託",accountMoney(ct,c));
-  h+=accountLine("IBKR 融資槓桿",pending?"待確認券商":gap?"待核對成交":leverageText(rows.IBKR))+accountLine("整體融資槓桿",gap?"待核對成交":cathayCashGap(b)?"待核對國泰餘額":leverageText(rows.total));
-  if(ib!==null&&b.balances["IBKR-"+c].debt>0)h+='<p class="opt-note">IBKR '+c+' 現金扣除已列融資後為 '+accountMoney(ib-b.balances["IBKR-"+c].debt,c)+'。</p>';
-  if(gap)h+='<p class="opt-note">有賣出找不到同券商的買入，請核對買賣的券商及股數。</p>';
-  if(!Object.values(b.balances).some(function(row){return row.anchor}))h+='<p class="opt-note">尚未設定期初餘額，目前槓桿僅計已登記的持倉及借款。</p>';
-  if(pending)h+='<p class="opt-note">有 '+pending+' 筆舊交易待歸戶。請先選出國泰的交易，再確認其餘屬於 IBKR。</p>';
-  if(b.problems.size)h+='<p class="opt-note">有 '+b.problems.size+' 筆還款需要核對。</p>';
-  h+='<button type="button" class="bs" onclick="set({v:\'accounts\'})">管理現金與券商</button></section>';return h;
-}
-function accountsPage(pf){
-  var book=pf.accounts,c=cashCurrency(),rows=financeTotals(pf),pending=S.tr.filter(pendingBroker).length,gap=pf.cl.some(function(t){return t.um>QE});
-  var h=accountShell("現金與券商","home")+'<div class="card"><div class="account-top"><b>帳戶現金</b>'+cashCurrencyTabs()+'</div>';
-  ["IBKR","CATHAY"].forEach(function(b){
-    var cash=accountCash(book,b,c);
-    h+=accountLine(brokerName(b),accountMoney(cash,c))+'<button class="bs" onclick="openAccountEntry(\'balance\',\''+b+'\',\''+c+'\')">'+(cash===null?'設定':'校正')+' '+brokerName(b)+' 餘額</button>';
-    if(b==="IBKR"&&cash!==null){var debt=book.balances[b+"-"+c].debt;if(debt>0)h+=accountLine("扣除已列融資後的淨現金",accountMoney(cash-debt,c))}
+function manualHoldings(pf){
+  var cur=cashCurrency(),amount=accountCash(pf.accounts,"IBKR",cur),ctCash=accountCash(pf.accounts,"CATHAY",cur);
+  var h='<section class="card manual-assets" aria-label="現金持倉"><div class="asset-head"><h2>現金</h2>'+cashTabs()+'</div>';
+  h+='<div class="asset-line"><div><small>IBKR 帳戶現金</small><strong data-cash>'+ (amount===null?'尚未設定':assetMoney(amount,cur))+'</strong></div><button type="button" class="asset-link" onclick="openCash()">修改餘額</button></div>';
+  var wallet=pf.accounts.balances["IBKR-"+cur];
+  if(amount!==null&&wallet&&!wallet.anchor)h+='<small class="opt-note">依已登記的交易推算，可填入券商餘額校正。</small>';
+  if(ctCash!==null)h+='<div class="asset-line"><div><small>國泰現金</small><strong>'+assetMoney(ctCash,cur)+'</strong></div><button type="button" class="asset-link" onclick="openCash(\'CATHAY\')">修改國泰餘額</button></div>';
+  h+='</section><section class="card manual-assets" aria-label="國泰複委託持倉"><div class="asset-head"><h2>國泰複委託</h2><button type="button" class="asset-link" onclick="openCathay()">＋ 新增持股</button></div>';
+  pf.cathay.forEach(function(p){
+    h+='<button type="button" class="asset-line ct-row" data-symbol="'+esc(p.symbol)+'" onclick="openCathay(this.dataset.symbol)"><span><b>'+esc(p.symbol)+'</b><small>'+H(fmQ(p.qty)+' 股')+' × '+assetMoney(p.price,p.cur)+(p.estimated?'（暫估）':'')+'</small></span><strong>'+assetMoney(p.price*p.qty,p.cur)+' ›</strong></button>';
   });
-  h+='</div><div class="card"><b>融資</b>';
-  h+=accountLine("IBKR 持倉已列融資",accountMoney(rows.IBKR.debt,S.cur))+accountLine("IBKR 淨借款估計",accountMoney(rows.IBKR.borrowed,S.cur))+accountLine("IBKR 融資槓桿",pending?"待確認券商":gap?"待核對成交":leverageText(rows.IBKR))+accountLine("整體融資槓桿",gap?"待核對成交":cathayCashGap(book)?"待核對國泰餘額":leverageText(rows.total));
-  h+='<p class="opt-note">融資槓桿＝1＋淨借款 ÷ 淨值。IBKR 的美元、台幣各自用同幣別的現金抵借款，再換算合計。賣股所得按成交時間入帳。歸還指定持倉的借款時，現金與已列融資一起減少，同一筆錢只抵一次。</p><p class="opt-note">IBKR 淨值含該帳戶的股票、期權和現金。整體另含國泰與其他資產。此處包含隱藏持倉。尚未設定餘額的幣別，暫按零現金估算。</p>';
-  h+='<button class="bs" onclick="openAccountEntry(\'repay\',\'IBKR\',\''+c+'\')">登記 IBKR 融資還款</button></div>';
-  h+='<div class="card"><b>股票歸戶</b><p class="opt-note">'+(pending?pending+' 筆舊交易待確認。':'已歸戶的交易可重新指定券商。')+' 融資買入和 IBKR 期權已歸入 IBKR。</p><button class="bs" onclick="openBrokerPage()">指定交易券商</button></div>';
-  if(book.events.length){
-    h+='<div class="section-label">資金紀錄</div>';
-    book.events.slice().reverse().forEach(function(e){
-      var label=e.kind==="repay"?esc(e.symbol)+" 融資還款":e.basis==="net"?"券商淨現金校正":"現金餘額設定";
-      h+='<div class="card">'+accountLine(label,accountMoney(e.amount,e.cur))+'<p class="opt-note">'+brokerName(e.broker)+' · '+esc(dtKey(e))+'</p>';
-      if(book.problems.has(e.key))h+='<p class="opt-note">'+book.problems.get(e.key)+'。帳本已抵銷 '+accountMoney(book.paid.get(e.key)||0,e.cur)+'。</p>';
-      h+='<button class="bs" data-key="'+esc(e.key)+'" onclick="voidAccountEntry(this.dataset.key)">撤銷這筆紀錄</button></div>';
-    });
-  }
-  return h+'</div></div>';
+  return h+'</section>';
 }
-function openAccountEntry(kind,broker,cur,symbol){
-  S.accountDraft={kind:kind,broker:broker,cur:cur||"USD",symbol:symbol||"",amount:"",date:localDate(),tm:nowHM(),basis:broker==="IBKR"?"net":"cash",key:"@account:"+uid()};
-  set({v:"accountEntry"});
+function formHead(title){
+  return '<div class="hdr"><button class="hib" type="button" aria-label="返回" onclick="closeAssetForm()">‹</button><b>'+title+'</b><span class="hib"></span></div><div class="scr"><div class="cnt"><form class="card asset-form" onsubmit="event.preventDefault();saveAssetForm()">';
 }
-function readAccountDraft(){
-  var d=S.accountDraft;if(!d)return;
-  ["date","tm","amount","symbol","basis"].forEach(function(k){
-    var el=document.getElementById("acct_"+k);if(el)d[k]=el.value;
+function closeAssetForm(){var back=S.assetDraft&&S.assetDraft.back||"home";S.assetDraft=null;set({v:back})}
+function openCash(broker){
+  var cur=cashCurrency(),b=broker==="CATHAY"?"CATHAY":"IBKR",n=accountCash(calc().accounts,b,cur);
+  S.assetDraft={kind:"wallet",broker:b,cur:cur,amount:n===null?"":String(Number(n.toFixed(8))),back:"home"};set({v:"assetForm"});
+}
+function cathayKey(symbol){return "@account:cathay-"+symbol}
+function openCathay(symbol){
+  var p=symbol&&calc().cathay.find(function(row){return row.symbol===symbol}),record=symbol&&S.pr[cathayKey(symbol)];
+  S.assetDraft={kind:"cathay",back:"home",editing:!!symbol,symbol:symbol||"",qty:p?p.qty:"",price:p?p.price:"",
+    cur:p?p.cur:"USD",stamp:record?record.at:0,include:null,known:!!p&&!record};set({v:"assetForm"});
+}
+function openFunding(symbol){
+  var p=calc().op.find(function(x){return x.s===symbol});if(!p||p.tp==="crypto"||!p.c)return;
+  S.assetDraft={kind:"funding",symbol:symbol,cur:p.cur,ratio:Number((100*p.db/p.c).toFixed(4)),back:"det"};set({v:"assetForm"});
+}
+function assetStamp(){
+  var now=new Date(),stamp={at:now.getTime(),recordedAt:now.getTime(),date:localDate(now),tm:("0"+now.getHours()).slice(-2)+":"+("0"+now.getMinutes()).slice(-2)};
+  Object.values(accountEntries(S.pr)).forEach(function(r){if(r&&Number.isFinite(r.at))stamp.at=Math.max(stamp.at,r.at+1)});
+  stamp.seen=S.tr.filter(function(t){return accountMinute(t)===dtKey(stamp)}).map(function(t){return t.id});
+  return stamp;
+}
+function setAssetCurrency(cur){
+  var d=S.assetDraft;d.cur=cur;var v=accountCash(calc().accounts,d.broker,cur);d.amount=v===null?"":String(Number(v.toFixed(8)));render();
+}
+function cathayUnits(d){return d.cur==="TWD"?1000:1}
+function splitCandidates(d){
+  if(!snapshotSymbol(d.symbol)||d.known||d.editing||S.pr[cathayKey(d.symbol)])return [];
+  return openLots(d.symbol,null,localDate()+" "+nowHM(),"IBKR").filter(function(b){
+    var t=findTr(b.id);return t&&t.type!=="crypto"&&b.m===0;
   });
 }
-function accountAt(d){
-  var cutoff=dtKey(d),rows=S.tr.filter(function(t){return dtKey(t)<=cutoff}),events=accountEvents(S.pr).filter(function(e){return dtKey(e)<=cutoff});
-  var spot=spotBook(rows.filter(function(t){return t.type!=="option"}),events.filter(function(e){return e.kind==="repay"}));
-  var book=cashLedger(rows,events,spot,optionBook(rows,S.pr)),debts=new Map();
-  Object.values(spot.bySymbol).filter(function(p){return p.cur===d.cur}).forEach(function(p){
-    var debt=p.bs.reduce(function(sum,b){return sum+(b.broker==="IBKR"?b.r*b.m:0)},0);if(debt>.00000001)debts.set(p.s,debt);
-  });
-  return {cash:accountCash(book,d.broker,d.cur),debts:debts};
+function cathayHint(){
+  var d=S.assetDraft,lots=splitCandidates(d);if(!lots.length)return "";
+  var units=lots.reduce(function(sum,b){return sum+b.r},0)*cathayUnits(d);
+  var checked=d.include==null?lots.some(function(b){return !findTr(b.id).broker}):d.include;
+  return '<label class="split-check"><input id="ct_include" type="checkbox" '+(checked?'checked':'')+' onchange="S.assetDraft.include=this.checked"><span>國泰股數已包含在原持倉<small>原持倉有 '+H(fmQ(units)+' 股')+' 可分出，同一股份只計一次。</small></span></label>';
 }
-function updateAccountDraft(k,value){readAccountDraft();S.accountDraft[k]=value;render()}
-function repayChoices(d,state){
-  if(!state.debts.has(d.symbol))d.symbol=state.debts.keys().next().value||"";
-  if(!state.debts.size)return '<option value="">此時沒有這個幣別的融資持倉</option>';
-  var h="";state.debts.forEach(function(_,s){h+='<option value="'+esc(s)+'"'+(s===d.symbol?' selected':'')+'>'+esc(s)+'</option>'});return h;
+function changeCathaySymbol(value){
+  var d=S.assetDraft;d.symbol=value.trim().toUpperCase();d.include=null;var cached=calc().ledgerBySymbol[d.symbol];
+  d.cur=cached?cached.cur:symCur(d.symbol,"USD");if(!["USD","TWD","JPY"].includes(d.cur))d.cur="USD";
+  var label=document.getElementById("ct_currency");if(label)label.textContent=d.cur;
+  var box=document.getElementById("ct_overlap");if(box)box.innerHTML=cathayHint();
 }
-function repayFigures(d,state){
-  return accountLine("這個時間的帳本現金",accountMoney(state.cash,d.cur))+accountLine("此持倉的融資餘額",accountMoney(state.debts.get(d.symbol)||0,d.cur));
-}
-function refreshAccountTime(){
-  readAccountDraft();var d=S.accountDraft;if(d.kind!=="repay")return;
-  var state=accountAt(d),select=document.getElementById("acct_symbol"),choices=repayChoices(d,state);
-  if(select.innerHTML!==choices)select.innerHTML=choices;
-  document.getElementById("repay_figures").innerHTML=repayFigures(d,state);
-  var ready=!!d.symbol&&state.cash>0;document.getElementById("acct_fill").hidden=!ready;
-  document.getElementById("acct_save").disabled=!ready;document.getElementById("acct_need_cash").hidden=state.cash!==null;
-}
-function fillRepayment(){
-  readAccountDraft();var d=S.accountDraft,state=accountAt(d);
-  d.amount=Number(Math.min(state.cash||0,state.debts.get(d.symbol)||0).toPrecision(15));
-  document.getElementById("acct_amount").value=d.amount;
-}
-function accountEntryPage(){
-  var d=S.accountDraft,pay=d.kind==="repay",state=accountAt(d),title=pay?"登記融資還款":"設定現金餘額";
-  var h=accountShell(title,"accounts")+'<div class="card"><b>'+brokerName(d.broker)+'</b><label>記帳幣別<select class="inp" id="acct_cur" onchange="updateAccountDraft(\'cur\',this.value)">';
-  ["USD","TWD"].forEach(function(c){h+='<option'+(d.cur===c?' selected':'')+'>'+c+'</option>'});
-  h+='</select></label><div class="trade-grid"><label>生效日期<input class="inp" id="acct_date" type="date" value="'+esc(d.date)+'" oninput="refreshAccountTime()" onchange="refreshAccountTime()"></label><label>生效時間<input class="inp" id="acct_tm" type="time" value="'+esc(d.tm)+'" oninput="refreshAccountTime()" onchange="refreshAccountTime()"></label></div>';
-  if(pay){
-    h+='<label>要償還的持倉<select class="inp" id="acct_symbol" onchange="refreshAccountTime()">'+repayChoices(d,state)+'</select></label><div id="repay_figures">'+repayFigures(d,state)+'</div>';
-    h+='<p class="opt-note">可以償還一部分或全部。金額會同時從 IBKR 現金和這檔持倉的借款扣除，原有股數、成本和損益都會保留。</p>';
+function assetForm(){
+  var d=S.assetDraft,ct=d.kind==="cathay",cash=d.kind==="wallet",h=formHead(cash?"修改現金餘額":ct?(d.editing?"修改國泰持股":"新增國泰持股"):"調整融資比例");
+  if(cash){
+    h+='<label>幣別<select id="wallet_cur" class="inp" onchange="setAssetCurrency(this.value)">'+walletCurrencies().map(function(c){return '<option'+(d.cur===c?' selected':'')+'>'+c+'</option>'}).join("")+'</select></label>';
+    h+='<label>'+brokerName(d.broker)+' 目前現金餘額<input id="wallet_amount" class="inp" type="text" inputmode="text" required value="'+esc(d.amount)+'" oninput="S.assetDraft.amount=this.value" placeholder="可輸入負數"></label>';
+    h+='<p class="opt-note">'+(d.broker==="IBKR"?'照填這個幣別目前的淨現金，借款可填負數。往後的成交會自動扣款或加款。':'填入國泰目前的現金餘額。')+'</p>';
+  }else if(ct){
+    h+='<label>股票代號<input id="ct_symbol" class="inp" required maxlength="20" autocapitalize="characters" autocomplete="off" spellcheck="false"'+(d.editing?' readonly':'')+' value="'+esc(d.symbol)+'" oninput="changeCathaySymbol(this.value)" placeholder="例如 AAPL"></label>';
+    h+='<div class="trade-grid"><label>股數<input id="ct_qty" class="inp" type="number" step="any" min="0" required value="'+esc(d.qty)+'" oninput="S.assetDraft.qty=this.value"></label>';
+    h+='<label>每股現價（<span id="ct_currency">'+esc(d.cur)+'</span>）<input id="ct_price" class="inp" type="number" step="any" min="0" required value="'+esc(d.price)+'" oninput="S.assetDraft.price=this.value"></label></div><div id="ct_overlap">'+cathayHint()+'</div>';
   }else{
-    if(d.broker==="IBKR"){
-      h+='<label>餘額來源<select class="inp" id="acct_basis" onchange="updateAccountDraft(\'basis\',this.value)"><option value="cash">手上現金（借款另列）</option><option value="net"'+(d.basis==="net"?' selected':'')+'>IBKR 淨現金（已扣借款）</option></select></label>';
+    h+='<label>'+esc(d.symbol)+' 目前融資比例（%）<input id="fund_pct" class="inp" type="number" step="any" min="0" max="100" required value="'+esc(d.ratio)+'" oninput="S.assetDraft.ratio=this.value"></label>';
+    h+='<p class="opt-note">依剩餘成本計算。0% 為全數現金，100% 為全數融資。實際帳戶餘額可在「現金」修改。</p>';
+  }
+  h+='<button type="submit" class="bp">儲存</button>';
+  if(ct&&d.editing)h+='<button type="button" class="bs" onclick="removeCathay()">移除這檔國泰持股</button>';
+  return h+'</form></div></div>';
+}
+function removeCathay(){
+  var d=S.assetDraft;if(!d||!d.editing||!confirm("將 "+d.symbol+" 的國泰股數設為零？"))return;
+  d.qty=0;saveAssetForm();
+}
+function saveAssetForm(){
+  var d=S.assetDraft;if(!d)return;
+  var e=Object.assign(assetStamp(),{kind:d.kind,cur:d.cur}),key="@account:"+uid(),next=Object.assign({},S.pr);
+  if(d.kind==="wallet"){
+    var raw=String(d.amount).trim().replace(/,/g,"").replace(/^−/,"-");
+    if(!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(raw)||!Number.isFinite(Number(raw))){alert("請輸入目前現金餘額，可帶負號。");return}
+    e.broker=d.broker;e.amount=Number(raw);
+  }else if(d.kind==="funding"){
+    if(d.ratio===""||!calc().op.some(function(p){return p.s===d.symbol})){alert("請核對持倉與融資比例。");return}e.symbol=d.symbol;e.ratio=Number(d.ratio);
+  }else{
+    if(!snapshotSymbol(d.symbol)||d.qty===""||d.price===""||(!d.editing&&Number(d.qty)<=0)){alert("請填寫股票代號、股數與每股現價。");return}
+    var ledger=calc().ledgerBySymbol[d.symbol];if(ledger&&ledger.tp==="crypto"){alert("國泰複委託請輸入股票或 ETF 代號。");return}
+    key=cathayKey(d.symbol);var old=S.pr[key];
+    if((d.editing&&(old&&old.at||0)!==d.stamp)||(!d.editing&&calc().cathay.some(function(p){return p.symbol===d.symbol}))){alert("這檔已有較新的持股資料。請返回總覽，點該檔後修改。");return}
+    e.symbol=d.symbol;e.qty=Number(d.qty);e.price=Number(d.price);delete e.seen;
+    if(old&&old.split)e.split=old.split;
+    else{
+      var box=document.getElementById("ct_include");
+      if(box&&box.checked){
+        var lots=splitCandidates(d),total=lots.reduce(function(sum,b){return sum+b.r},0);
+        var part=total>0?Math.min(1,e.qty/cathayUnits(d)/total):0;
+        if(part>0)e.split=Object.assign(assetStamp(),{kind:"split",cur:d.cur,symbol:d.symbol,lots:lots.map(function(b){return {id:b.id,qty:b.r*part}})});
+      }
     }
-    h+='<p class="opt-note">'+(d.basis==="net"?'照券商同幣別的淨現金填寫，負數請保留負號。系統會加回帳本在當時已列的融資，避免重複扣款。':'填入這個時間手上的現金，已列借款另計。')+' 請用手機當地時間。同一分鐘的成交包含在這次餘額內，從下一分鐘起的買賣自動增減。入出金或換匯後可再校正。</p>';
   }
-  h+='<label>'+(pay?'還款金額':'現金金額')+'（'+d.cur+'）<input class="inp" id="acct_amount" type="number" step="any" value="'+esc(d.amount)+'" oninput="readAccountDraft()"></label>';
-  if(pay)h+='<button class="bs" id="acct_fill" onclick="fillRepayment()"'+(state.cash>0&&d.symbol?'':' hidden')+'>填入目前可還金額</button><p class="opt-note" id="acct_need_cash"'+(state.cash===null?'':' hidden')+'>先設定這個帳戶、幣別在還款之前的期初餘額。</p>';
-  h+='<button class="bp" id="acct_save" onclick="saveAccountEntry()"'+(pay&&(state.cash===null||state.cash<=0||!d.symbol)?' disabled':'')+'>'+(pay?'儲存還款':'儲存餘額')+'</button></div></div></div>';
-  return h;
-}
-function saveAccountEntry(){
-  readAccountDraft();var d=S.accountDraft;if(!d||S.pr[d.key])return;
-  var at=Math.max(Date.now(),...Object.values(accountEntries(S.pr)).map(function(e){return (+e.at||0)+1}));
-  var e={kind:d.kind,broker:d.broker,cur:d.cur,date:d.date,tm:d.tm,amount:Number(d.amount),at:at};
-  if(e.kind==="repay")e.symbol=d.symbol;else e.basis=d.basis;
-  if(!String(d.amount).trim()||!validAccountEntry(e)||dtKey(e)>localDate()+" "+nowHM()){alert("請核對金額及日期時間，並選擇已經發生的時間。");return}
-  if(e.kind==="repay"){
-    var state=accountAt(d),debt=state.debts.get(e.symbol)||0;
-    if(state.cash===null||e.amount>state.cash+1e-8||e.amount>debt+.00000001){alert("還款金額須在當時的同幣別 IBKR 現金和該持倉的借款餘額以內。");return}
-  }
-  var next=Object.assign({},S.pr);next[d.key]=e;if(!saveAccountPrices(next))return;
-  S.accountDraft=null;S.v="accounts";snapHistory();scheduleSync();toast("資金紀錄已儲存");
-}
-function voidAccountEntry(key){
-  var e=S.pr[key];if(!isAccountKey(key)||!e||e.voided||!confirm("撤銷這筆資金紀錄？後續餘額會依其餘紀錄重新計算。"))return;
-  var next=Object.assign({},S.pr);next[key]={voided:true,at:Math.max(Date.now(),e.at+1)};
-  if(!saveAccountPrices(next))return;snapHistory();scheduleSync();toast("已撤銷資金紀錄");
-}
-function assignableStock(t){return t.type!=="option"&&t.type!=="crypto"&&!isMargin(t)}
-function openBrokerPage(){S.brokerSymbol="";S.brokerPicks=new Map();set({v:"brokers"})}
-function brokerRows(){return S.tr.filter(function(t){return assignableStock(t)&&t.symbol===S.brokerSymbol}).sort(trCmp)}
-function pickBrokerRow(id,on){
-  var t=findTr(id);if(!t)return;
-  if(on)S.brokerPicks.set(String(id),reconStamp(t));else S.brokerPicks.delete(String(id));
-  var n=S.brokerPicks.size;document.querySelectorAll("[data-assign]").forEach(function(btn){btn.disabled=!n});
-}
-function brokersPage(){
-  var stocks=S.tr.filter(assignableStock),symbols=Array.from(new Set(stocks.map(function(t){return t.symbol}))).sort();
-  if(!symbols.includes(S.brokerSymbol)){var pending=stocks.find(pendingBroker);S.brokerSymbol=pending?pending.symbol:symbols[0]||""}
-  var rows=brokerRows(),n=stocks.filter(pendingBroker).length;
-  var h=accountShell("指定交易券商","accounts")+'<div class="card"><p class="opt-note">選代號，勾選屬於同一家券商的買入和賣出。兩家都有同一檔時，請依成交單分別勾選。</p>';
-  if(rows.length){
-    h+='<label>股票代號<select class="inp" id="broker_symbol" onchange="S.brokerSymbol=this.value;S.brokerPicks.clear();render()">'+symbols.map(function(s){return '<option value="'+esc(s)+'"'+(s===S.brokerSymbol?' selected':'')+'>'+esc(s)+'</option>'}).join("")+'</select></label>';
-    h+='<button class="bs" onclick="brokerRows().forEach(function(t){S.brokerPicks.set(String(t.id),reconStamp(t))});render()">全選這檔的交易</button>';
-    rows.forEach(function(t){
-      h+='<label class="account-choice"><input type="checkbox" value="'+esc(t.id)+'"'+(S.brokerPicks.has(String(t.id))?' checked':'')+' onchange="pickBrokerRow(this.value,this.checked)"><span>'+esc(dtLabel(t))+' · '+(t.action==="buy"?'買入':'賣出')+' '+H(fmQ(t.qty)+(t.cur==="TWD"?' 張':' 股'))+'<small>'+H(moneySign(t.cur)+fm(t.price))+' · '+(pendingBroker(t)?'待確認':brokerName(brokerOf(t)))+'</small></span></label>'
-    });
-    ["CATHAY","IBKR"].forEach(function(b){
-      h+='<button class="bs" data-assign="'+b+'"'+(S.brokerPicks.size?'':' disabled')+' onclick="assignBroker(\''+b+'\',false)">勾選的交易歸入 '+brokerName(b)+'</button>';
-    });
-  }
-  h+='</div>';if(n)h+='<div class="card"><p class="opt-note">選好所有國泰交易後，可一次確認其餘 '+n+' 筆舊交易。</p><button class="bp" onclick="assignBroker(\'IBKR\',true)">其餘待確認交易全歸 IBKR</button></div>';
-  return h+'</div></div>';
-}
-function assignBroker(b,all){
-  if(!["IBKR","CATHAY"].includes(b))return;
-  var picks=all?new Map(S.tr.filter(pendingBroker).map(function(t){return [String(t.id),reconStamp(t)]})):S.brokerPicks;
-  if(!picks||!picks.size)return;
-  if(Array.from(picks).some(function(pair){return reconStamp(findTr(pair[0]))!==pair[1]})){S.brokerPicks.clear();toast("交易已在另一處更新，請重新勾選");return}
-  if(all&&!confirm("確認其餘 "+picks.size+" 筆待確認交易都屬於 IBKR？日後仍可逐筆調整。"))return;
-  var now=Date.now(),next=S.tr.map(function(t){
-    return assignableStock(t)&&picks.has(String(t.id))?Object.assign({},t,{broker:b,u:Math.max(now,(+t.u||0)+1)}):t;
-  });
-  if(!storeTrades(next))return;S.brokerPicks.clear();snapHistory();scheduleSync();toast("已歸入 "+brokerName(b));
+  if(!validAccountEntry(e,key)){alert("請核對金額、股數或比例。");return}
+  next[key]=e;if(!saveAccountPrices(next))return;
+  if(d.kind==="wallet")sv("pt_cash_cur",d.cur);
+  S.v=d.back;S.assetDraft=null;snapHistory();scheduleSync();toast("已儲存");
 }
 
 /* The contract root can differ from the underlying after an adjustment.
@@ -1222,23 +1228,33 @@ function spotSaleMethod(sale){
   if(sale.selectedQty>0)return sale.averageQty>0?"指定批次＋持倉均價":"指定批次";
   return sale.averageQty>0?"持倉均價":"待補買入紀錄";
 }
-function spotBook(trades,repayments){
-  var p=Object.create(null),cl=[],paid=new Map();
-  trades.concat(repayments||[]).sort(accountOrder).forEach(function(t){
+function spotBook(trades,events){
+  var p=Object.create(null),cl=[],debtChanges=new Map(),deleted=ld(DK,{});
+  ledgerTimeline(trades,events||[]).forEach(function(t){
     if(!t.symbol)return;
     var P=p[t.symbol];
-    if(t.kind==="repay"){
-      var lots=P?P.bs.filter(function(b){return b.broker==="IBKR"&&b.m>0&&P.cur===t.cur}):[];
-      var debt=lots.reduce(function(sum,b){return sum+b.r*b.m},0);
-      var used=Math.min(t.amount,debt);
-      if(debt>0)lots.forEach(function(b){b.m*=Math.max(0,1-used/debt)});
-      paid.set(t.key,used);return;
+    if(t.kind){
+      if(!P)return;
+      if(t.kind==="split"){
+        t.lots.forEach(function(a){
+          var id=String(restoredId(a.id,deleted));
+          var b=P.bs.find(function(l){return String(l.id)===id&&l.broker==="IBKR"&&l.m===0});
+          if(!b)return;
+          var take=Math.min(b.r,a.qty);if(take<=0)return;
+          P.bs.push(Object.assign({},b,{r:take,broker:"CATHAY"}));b.r-=take;
+        });
+        P.bs=P.bs.filter(function(b){return b.r>QE});return;
+      }
+      var lots=P.bs.filter(function(b){return b.broker==="IBKR"}),before=lots.reduce(function(sum,b){return sum+b.r*b.m},0);
+      if(t.kind==="funding")lots.forEach(function(b){b.m=b.p*t.ratio/100});
+      else if(t.kind==="repay"&&before>0)lots.forEach(function(b){b.m*=Math.max(0,1-t.amount/before)});
+      var after=lots.reduce(function(sum,b){return sum+b.r*b.m},0);debtChanges.set(t.key,after-before);return;
     }
     if(!P)P=p[t.symbol]={s:t.symbol,tp:t.type,cur:t.cur||"USD",q:0,c:0,bs:[],realized:0,missingBuy:false};
     if(t.action==="buy"){
       var cost=trGross(t)+trFee(t),qty=+t.qty,unit=cost/qty;
       P.q+=qty;P.c+=cost;
-      P.bs.push({id:t.id,p:unit,r:qty,op:+t.price,d:dtLabel(t),m:isMargin(t)?unit:0,ts:tsOf(t),broker:brokerOf(t)});
+      P.bs.push({id:t.id,p:unit,r:qty,op:+t.price,d:dtLabel(t),m:unit*marginPercent(t)/100,ts:tsOf(t),broker:brokerOf(t)});
     }else{
       var sale=matchSpotSale(P.bs.filter(function(b){return b.broker===brokerOf(t)}),t);
       P.bs=P.bs.filter(function(b){return b.r>0});
@@ -1249,20 +1265,30 @@ function spotBook(trades,repayments){
       cl.push(sale);
     }
   });
-  return {bySymbol:p,closed:cl,paid:paid};
+  return {bySymbol:p,closed:cl,debtChanges:debtChanges};
 }
 function calc(){
-  var events=accountEvents(S.pr),spot=spotBook(S.tr.filter(function(t){return t.type!=="option"}),events.filter(function(e){return e.kind==="repay"})),p=spot.bySymbol;
-  var op=[];
-  for(var k in p){if(p[k].q>QE){
-    /* Margin debt is DERIVED from the lots still open, never accumulated as trades are
-       replayed, so a lot-specified or partial sell can't leave the balance drifting. */
-    var P2=p[k],db=0;for(var bi3=0;bi3<P2.bs.length;bi3++)db+=P2.bs[bi3].r*P2.bs[bi3].m;
-    op.push({s:P2.s,tp:P2.tp,cur:P2.cur,q:P2.q,avg:P2.c/P2.q,c:P2.c,db:db,lots:P2.bs,realized:P2.realized,missingBuy:P2.missingBuy})}}
+  var events=accountEvents(S.pr),spot=spotBook(S.tr.filter(function(t){return t.type!=="option"}),positionEvents(events));
+  var positions=Object.create(null),op=[],snapshots=new Map(),ct=new Map();
+  events.forEach(function(e){if(e.kind==="cathay")snapshots.set(e.symbol,e)});
+  Object.values(spot.bySymbol).forEach(function(p){
+    var q=0,c=0,db=0,ctQty=0,ctCost=0,main=[];
+    p.bs.forEach(function(b){
+      if(b.broker==="CATHAY"){ctQty+=b.r;ctCost+=b.r*b.p;return}
+      main.push(b);q+=b.r;c+=b.r*b.p;db+=b.r*b.m;
+    });
+    positions[p.s]=Object.assign({},p,{q:q,c:c,bs:main});
+    if(q>QE)op.push({s:p.s,tp:p.tp,cur:p.cur,q:q,avg:c/q,c:c,db:db,lots:main,realized:p.realized,missingBuy:p.missingBuy});
+    if(ctQty>QE){
+      var shares=ctQty*(p.cur==="TWD"?1000:1),quote=gp(p.s);
+      ct.set(p.s,{symbol:p.s,cur:p.cur,qty:shares,price:quote||ctCost/shares,estimated:!quote});
+    }
+  });
+  snapshots.forEach(function(e,s){if(e.qty>0)ct.set(s,e);else ct.delete(s)});
   var options=optionBook(S.tr,S.pr);
-  return{op:op,cl:spot.closed.concat(options.closed),options:options,spotBySymbol:p,accounts:cashLedger(S.tr,events,spot,options)};
+  return {op:op,cl:spot.closed.concat(options.closed),options:options,spotBySymbol:positions,ledgerBySymbol:spot.bySymbol,
+    cathay:Array.from(ct.values()).sort(function(a,b){return a.symbol.localeCompare(b.symbol)}),accounts:cashLedger(S.tr,events,spot,options)};
 }
-
 /* Every network call gets a hard deadline. Without one a single stalled request (mobile
    network drop, Apps Script cold start, iOS freezing a backgrounded PWA) leaves the
    refresh lock held forever, and from then on every press of 🔄 returns immediately and
@@ -1473,7 +1499,7 @@ function fetchPrices(silent){
   var pf=calc(),now=Date.now(),att=S._att||(S._att={});
   var optionRequests=optionQuoteRequests(pf.options,now,silent,att);
   if(!pf.op.length&&!optionRequests.length){
-    var hasCash=Object.values(pf.accounts.balances).some(function(b){return !!b.anchor});
+    var hasCash=pf.cathay.length>0||Object.values(pf.accounts.balances).some(function(b){return b.net!==null});
     if(pf.options.groups.size||hasCash)snapHistory();
     if((hasCash||pf.options.groups.size||S.tr.some(function(t){return t.cur==="JPY"}))&&Date.now()-(S._fxTry||0)>300000){
       S._fxTry=Date.now();fetchRate().then(function(){snapHistory();render(true)});
@@ -1613,20 +1639,35 @@ function fetchYtdQueue(pf){
 }
 
 function snapHistory(){
-  if(!S.jpyRate&&S.tr.some(function(t){return t.cur==="JPY"}))return;
+  if(!S.jpyRate&&walletCurrencies().includes("JPY"))return;
   var hist=ld(HK,[]);
   var sorted=S.tr.slice().sort(trCmp);
   var today=localDate();
   var pf=calc(),mvU=pf.options.value,mvT=0,dbU=0,dbT=0;
-  for(var i=0;i<pf.op.length;i++){var x=pf.op[i];if(isHidden(x.s))continue;var p=gp(x.s),tw=x.cur==="TWD",mv=p?p*x.q*(tw?1000:1):x.c;
-    if(tw){mvT+=mv;dbT+=(x.db||0)}else{var fx=x.cur==="JPY"?S.jpyRate:1;mvU+=mv/fx;dbU+=(x.db||0)/fx}}
+  pf.op.forEach(function(x){
+    if(isHidden(x.s))return;
+    var mv=stockValue(x),debt=x.tp==="crypto"?x.db:0;
+    if(x.cur==="TWD"){mvT+=mv;dbT+=debt}else{var fx=x.cur==="JPY"?S.jpyRate:1;mvU+=mv/fx;dbU+=debt/fx}
+  });
   var ciU=-pf.options.cash,ciT=0;
   for(var i=0;i<sorted.length;i++){var t=sorted[i];if(t.type==="option"||isHidden(t.symbol))continue;
     var tw=t.cur==="TWD",mul=tw?1000:1,g=t.price*t.qty*mul,fe=trFee(t);
     /* Cash actually moved: a buy costs gross+fee, a sell returns gross-fee. */
     var flow=t.action==="buy"?(g+fe):-(g-fe);
     if(tw)ciT+=flow;else ciU+=t.cur==="JPY"?flow/S.jpyRate:flow}
-  var rate=S.rate||32.5,entry={d:today,u:mvU,t:mvT,r:rate,ci_u:ciU,ci_t:ciT,ci:ciU+ciT/rate,db_u:dbU,db_t:dbT,cash_u:totalCash(pf.accounts,"USD"),cash_t:totalCash(pf.accounts,"TWD")};
+  Object.values(pf.ledgerBySymbol).forEach(function(p){
+    if(isHidden(p.s))return;
+    var excluded=p.bs.reduce(function(sum,b){return sum+(b.broker==="CATHAY"?b.p*b.r:0)},0);
+    if(p.cur==="TWD")ciT-=excluded;else ciU-=p.cur==="JPY"?excluded/S.jpyRate:excluded;
+  });
+  var extU=0,extT=0,cashU=0,cashT=0;
+  pf.cathay.forEach(function(p){var v=p.qty*p.price;if(p.cur==="TWD")extT+=v;else extU+=p.cur==="JPY"?v/S.jpyRate:v});
+  walletCurrencies().forEach(function(cur){
+    var debit=Math.max(0,-(accountCash(pf.accounts,"IBKR",cur)||0)),assets=totalCash(pf.accounts,cur)+debit;
+    debit=Math.max(0,debit-hiddenInferredDebt(pf,cur));
+    if(cur==="TWD"){cashT+=assets;dbT+=debit}else{var fx=cur==="JPY"?S.jpyRate:1;cashU+=assets/fx;dbU+=debit/fx}
+  });
+  var rate=S.rate||32.5,entry={d:today,u:mvU,t:mvT,r:rate,ci_u:ciU,ci_t:ciT,ci:ciU+ciT/rate,db_u:dbU,db_t:dbT,cash_u:cashU,cash_t:cashT,ext_u:extU,ext_t:extT};
   var found=false;for(var i=0;i<hist.length;i++){if(hist[i].d===today){hist[i]=entry;found=true;break}}
   if(!found)hist.push(entry);
   if(hist.length>365)hist=hist.slice(hist.length-365);
@@ -1644,7 +1685,8 @@ function buildChartSeries(hist){
        so default to 0, meaning every historical point keeps its original value exactly.
        net = the cash you actually put in (basis minus what was borrowed). */
     var cash=S.cur==="TWD"?(h.cash_u||0)*r+(h.cash_t||0):(h.cash_u||0)+(h.cash_t||0)/r;
-    out.push({d:h.d,mv:mv,db:db,eq:mv+cash-db,ci:ci,net:ci+cash-db,pnl:mv-ci})
+    var external=S.cur==="TWD"?(h.ext_u||0)*r+(h.ext_t||0):(h.ext_u||0)+(h.ext_t||0)/r;
+    out.push({d:h.d,mv:mv,db:db,eq:mv+external+cash-db,ci:ci,net:ci+external+cash-db,pnl:mv-ci})
   }
   var idx=100;out[0].twr=100;
   for(var i=1;i<out.length;i++){
@@ -1818,6 +1860,7 @@ function submitOption(form){
   var t={id:d.id||uid(),type:"option",broker:"IBKR",symbol:optionDraftKey(d),cur:"USD",
     action:mode[0],effect:mode[1],qty:+d.qty,price:+d.price,fee:+d.fee||0,date:d.date,tm:d.tm,
     u:Math.max(Date.now(),((old&&+old.u)||0)+1)};
+  stampNewTrade(t,old);
   var note=tradeNote(d);if(note)t.note=note;
   if(d.feeRate&&mode[1]!=="expire")t.feeEstimateRate=d.feeRate;
   if(d.feeModel===IBKR_TIERED&&mode[1]!=="expire")t.feeModel=IBKR_TIERED;
@@ -1894,14 +1937,14 @@ function optionClosedDetail(c){
   return h+'</div></div>';
 }
 function initF(t){
-  if(t){F={type:t.type||"stock",symbol:t.symbol||"",action:t.action||"buy",price:t.price||"",qty:t.qty||"",date:t.date||localDate(),tm:t.tm||"",cur:t.cur||"USD",id:t.id,note:tradeNote(t),lots:(t.lots&&t.lots.slice)?t.lots.slice():[],
+  if(t){F={marginPct:marginPercent(t)||100,type:t.type||"stock",symbol:t.symbol||"",action:t.action||"buy",price:t.price||"",qty:t.qty||"",date:t.date||localDate(),tm:t.tm||"",cur:t.cur||"USD",id:t.id,note:tradeNote(t),lots:(t.lots&&t.lots.slice)?t.lots.slice():[],
     fd:(t.fd==="margin")?"margin":"cash",fr:savedFeeEstimate(t)||+t.fr||0,fee:trFee(t),feeMode:savedFeeEstimate(t)?"annual":"amount"};
     F.broker=brokerOf(t);F.feeActual=!!t.feeActual;
     if(t.feeModel===IBKR_TIERED)F.feeMode="tiered";
     else if(!savedFeeEstimate(t)&&+t.fr>0)F.feeMode="stored-rate";
     if(F.feeMode==="amount")recalcFormFee()}
-  else{F={type:"stock",symbol:"",action:"buy",price:"",qty:"",date:localDate(),tm:nowHM(),cur:"USD",broker:"IBKR",note:"",lots:[],fd:"cash",fr:0,fee:0,feeMode:"default"};recalcFormFee()}}
-function readF(){var map={f_s:"symbol",f_p:"price",f_q:"qty",f_d:"date",f_t:"tm",trade_note:"note"},ids=Object.keys(map);for(var i=0;i<ids.length;i++){var el=document.getElementById(ids[i]);if(el)F[map[ids[i]]]=ids[i]==="f_s"?el.value.toUpperCase():el.value}}
+  else{F={type:"stock",symbol:"",action:"buy",price:"",qty:"",date:localDate(),tm:nowHM(),cur:"USD",broker:"IBKR",marginPct:100,note:"",lots:[],fd:"cash",fr:0,fee:0,feeMode:"default"};recalcFormFee()}}
+function readF(){var map={f_s:"symbol",f_p:"price",f_q:"qty",f_d:"date",f_t:"tm",f_margin:"marginPct",trade_note:"note"},ids=Object.keys(map);for(var i=0;i<ids.length;i++){var el=document.getElementById(ids[i]);if(el)F[map[ids[i]]]=ids[i]==="f_s"?el.value.toUpperCase():el.value}}
 function fGross(){var tw=F.cur==="TWD";return(+F.price||0)*(+F.qty||0)*(tw?1000:1)}
 function fFee(){var v=+F.fee;return(isFinite(v)&&v>0)?v:0}
 function setFormMarket(cur){
@@ -1976,11 +2019,6 @@ function changeFormFee(mode,value){
 }
 function setFeeRate(r){document.getElementById("f_fr").value=r;changeFormFee("rate",r)}
 function setStockTiered(){readF();F.feeMode="tiered";F.chosenRate=IBKR_TIERED;updTot()}
-function setFormBroker(b){
-  readF();F.broker=b;F.lots=[];F.fd="cash";delete F.chosenRate;
-  if(!F.feeActual){F.fr=0;F.fee=0;F.feeMode="default"}
-  recalcFormFee();render();
-}
 function setFFd(v){readF();F.fd=v;render()}
 function setFAct(v){readF();F.action=v;recalcFormFee();render()}
 function setFCur(v){readF();if(v!=="JPY"&&isJP(F.symbol))F.symbol=F.symbol.slice(0,-2);
@@ -1998,9 +2036,7 @@ function submitF(){readF();
   var t={id:F.id||uid(),type:F.type,symbol:sym,action:F.action,price:+F.price,qty:+F.qty,date:F.date,tm:F.tm||"",cur:cur};
   if(t.type!=="crypto")t.broker=F.broker==="CATHAY"?"CATHAY":"IBKR";
   var note=tradeNote(F);if(note)t.note=note;
-  /* fr/fee/fd are written ONLY when meaningful. A zero-fee cash trade therefore serialises
-     byte-identically to a pre-v8 trade, which keeps the cloud-sync payload small (the whole
-     book lives in one Google Sheets cell) and guarantees no behaviour change for old data. */
+  /* Rate and fee fields are optional on historical trades. */
   var fr=+F.fr||0;if(fr<0)fr=0;
   var fee=+F.fee||0;if(fee<0)fee=0;
   if(fr>0&&fee>0&&F.feeMode!=="amount")t.fr=fr;
@@ -2008,12 +2044,17 @@ function submitF(){readF();
   if(usesAnnualFee())t.feeEstimateRate=fr;
   if(usesTieredFee())t.feeModel=IBKR_TIERED;
   if(F.feeMode==="amount"&&F.feeActual)t.feeActual=true;
-  if(F.action==="buy"&&F.fd==="margin"&&!cathayForm())t.fd="margin";
+  if(F.action==="buy"&&F.fd==="margin"&&!cathayForm()){
+    var pct=F.marginPct==null?100:Number(F.marginPct);
+    if(F.marginPct===""||!Number.isFinite(pct)||pct<0||pct>100){alert("融資比例請填 0 到 100。");return}
+    if(pct>0){t.fd="margin";if(pct!==100)t.marginPct=pct}
+  }
+  stampNewTrade(t,S.ed);
   if(t.action==="sell"){
-    var available=openLots(sym,F.id||null,dtKey(t)),broker=brokerOf(t);
+    var available=openLots(sym,F.id||null,accountMinute(t)),broker=brokerOf(t);
     var own=available.reduce(function(sum,b){return sum+(b.broker===broker?b.r:0)},0);
     if(t.qty>own+QE&&available.some(function(b){return b.broker!==broker})){
-      alert("這個券商在成交當時只有 "+fmQ(own)+" 可賣。請確認交易券商，或先將該筆買入歸戶。");return;
+      alert("這筆成交當時可賣 "+fmQ(own)+"。國泰股數可在總覽點選該筆持倉修改。");return;
     }
   }
   t.u=Math.max(Date.now(),(+((S.ed||{}).u)||0)+1);if(F.action==="sell"&&F.lots&&F.lots.length)t.lots=F.lots.slice();
@@ -2027,9 +2068,14 @@ function savePr(){var v=parseFloat(S.pv);if(!S.det||isNaN(v)||v<=0)return;S.pr[S
 function toggleHide(){S.hide=!S.hide;sv("pt_hide",S.hide);render()}
 function deletePosition(sym){var ids=S.tr.filter(function(t){return t.symbol===sym}).map(function(t){return t.id});
   if(!delTrades(ids))return;S.det=null;S.v="home";S.modal=null;toast("已刪除，可至「備份與復原」補回")}
-function quickTrade(sym,act){S.ed=null;initF();F.symbol=sym;F.action=act;setFormMarket(symCur(sym,"USD"));var lots=openLots(sym);if(lots.length&&lots.every(function(b){return b.broker==="CATHAY"}))F.broker="CATHAY";var qp=gp(sym);if(qp)F.price=qp;recalcFormFee();set({v:"form"})}
+function quickTrade(sym,act){S.ed=null;initF();F.symbol=sym;F.action=act;setFormMarket(symCur(sym,"USD"));var qp=gp(sym);if(qp)F.price=qp;recalcFormFee();set({v:"form"})}
 function findTr(id){var key=String(id);for(var i=0;i<S.tr.length;i++){if(String(S.tr[i].id)===key)return S.tr[i]}return null}
 
+function formLotMinute(){
+  if(F.tm)return dtKey(F);
+  if(F.id)return accountMinute(Object.assign({},findTr(F.id)||{},F));
+  return F.date===localDate()?F.date+" "+nowHM():dtKey(F);
+}
 /* When editing a sale, its original place breaks ties with other sales in
    the same minute, exactly as it does when the edited row is saved. */
 function openLots(sym,excludeId,uptoDate,broker){
@@ -2042,8 +2088,12 @@ function openLots(sym,excludeId,uptoDate,broker){
     var order=trCmp(t,cutoff);
     return order<0||(order===0&&(index<0||i<index));
   });
-  var repayments=accountEvents(S.pr).filter(function(e){return e.kind==="repay"&&e.symbol===sym&&(!uptoDate||dtKey(e)<uptoDate)});
-  var pos=spotBook(trades,repayments).bySymbol[sym];
+  var effects=positionEvents(accountEvents(S.pr)).filter(function(e){
+    if(e.symbol!==sym||!uptoDate)return e.symbol===sym;
+    if(dtKey(e)!==uptoDate)return dtKey(e)<uptoDate;
+    return Array.isArray(e.seen)&&(!excludeId||!e.seen.map(String).includes(String(excludeId)));
+  });
+  var pos=spotBook(trades,effects).bySymbol[sym];
   return pos?pos.bs.filter(function(b){return !broker||b.broker===broker}):[];
 }
 function toggleLot(id){
@@ -2051,7 +2101,7 @@ function toggleLot(id){
   var ix=F.lots.indexOf(id);
   if(ix>=0)F.lots.splice(ix,1);else F.lots.push(id);
   if(F.lots.length){
-    var lots=openLots(formSymbol(),F.id||null,F.date+" "+(F.tm||"00:00"),brokerOf(F));
+    var lots=openLots(formSymbol(),F.id||null,formLotMinute(),brokerOf(F));
     var total=lots.reduce(function(sum,b){return sum+(F.lots.includes(String(b.id))?b.r:0)},0);
     F.qty=Number(total.toPrecision(15));document.getElementById("f_q").value=F.qty;
   }
@@ -2077,7 +2127,7 @@ function selectedLotAverages(lots,sale,cur,unit){
 }
 function buildLotsHtml(){
   if(F.action!=="sell"||!F.symbol)return"";
-  var sym=formSymbol(),ls=openLots(sym,F.id||null,F.date+" "+(F.tm||"00:00"),brokerOf(F));
+  var sym=formSymbol(),ls=openLots(sym,F.id||null,formLotMinute(),brokerOf(F));
   if(!ls.length)return'<p class="opt-note">'+esc(sym)+' 在這個時間沒有可平倉的買入批次。</p>';
   var avail=new Map(ls.map(function(b){return [String(b.id),b]}));
   F.lots=Array.from(new Set((F.lots||[]).map(String))).filter(function(id){return avail.has(id)});
@@ -2293,7 +2343,7 @@ function pickSym(sym){readF();F.symbol=sym;setFormMarket(symCur(sym,"USD"));reca
    Left: the latest quote, one tap copies it into 價格. Right: for a sale, how many shares (張)
    are open at the trade's own date and time -- one tap sells them all; selling more than that
    is still allowed (the record may be incomplete), just flagged. For a buy: what is held. */
-function openQty(sym){var ls=openLots(sym,F.id||null,F.date+" "+(F.tm||"00:00"),brokerOf(F)),t=0,i;for(i=0;i<ls.length;i++)t+=ls[i].r;return Number(t.toPrecision(15))}
+function openQty(sym){var ls=openLots(sym,F.id||null,formLotMinute(),brokerOf(F)),t=0,i;for(i=0;i<ls.length;i++)t+=ls[i].r;return Number(t.toPrecision(15))}
 function fHintHtml(){
   var sym=formSymbol();if(!sym)return'<div style="height:4px"></div>';
   var tw=F.cur==="TWD",ps=moneySign(F.cur),un=tw?"張":F.type==="crypto"?"枚":"股",L="",R="";
@@ -2332,7 +2382,6 @@ function paintFormExtras(){
   e=document.getElementById("fHint");if(e)e.innerHTML=fHintHtml();
   if(S._fCur!==F.cur||S._fType!==F.type)paintCur()}
 function paintCur(){var tw=F.cur==="TWD",ps=moneySign(F.cur),e;S._fCur=F.cur;S._fType=F.type;
-  e=document.getElementById("brokerField");if(e)e.hidden=F.type==="crypto";
   e=document.getElementById("fcU");if(e)e.className="tg"+(F.cur==="USD"?" on":"");
   e=document.getElementById("fcJ");if(e)e.className="tg"+(F.cur==="JPY"?" on":"");
   e=document.getElementById("fcT");if(e)e.className="tg"+(tw?" tw":"");
@@ -2640,7 +2689,7 @@ function healthReport(){
   var pf=calc();
   for(i=0;i<pf.cl.length;i++){var c=pf.cl[i];if(c.um>QE&&sy[c.s]){sy[c.s].um+=c.um;sy[c.s].iss++;
     iss.push({lv:0,s:c.s,id:c.id,msg:dtLabel(c)+" 賣出 "+fmQ(c.qty)+" 股，其中 "+fmQ(c.um)+" 股找不到可配對的買入 → 可能缺少買入紀錄，或買入日期/時間晚於賣出"})}}
-  for(i=0;i<pf.op.length;i++){if(sy[pf.op[i].s])sy[pf.op[i].s].held=pf.op[i].q}
+  Object.values(pf.ledgerBySymbol).forEach(function(p){if(sy[p.s])sy[p.s].held=p.q});
   /* Flag requested lots that were unavailable at the time of the sale. */
   for(i=0;i<pf.cl.length;i++){var c1=pf.cl[i],st1=byId[c1.id];if(!c1.lm||!c1.lm.length||!st1)continue;
     var gone=false;for(var li=0;li<c1.lm.length;li++){var bt=byId[c1.lm[li]];if(!bt||bt.symbol!==st1.symbol)gone=true}
@@ -2790,7 +2839,7 @@ function importModal(){
   var h='<div class="modal" onclick="if(event.target===this){S.imp=null;set({modal:null})}"><div class="card" style="padding:18px;max-width:420px;width:100%;background:var(--surface2);max-height:82vh;display:flex;flex-direction:column">';
   h+='<div style="font-weight:700;font-size:15px;margin-bottom:6px">'+(S.imp&&S.imp.src.recover?'復原交易':'匯入合併')+'</div>';
   if(!S.imp){
-    h+='<div class="opt-note">貼上備份或選擇 JSON 檔案，可預覽本機缺少的交易、現金餘額和還款紀錄。合併時保留現有紀錄。</div>';
+    h+='<div class="opt-note">貼上備份或選擇 JSON 檔案，可預覽本機缺少的交易及資產紀錄。合併時保留現有紀錄。</div>';
     h+='<label for="imp_file">選擇備份檔</label><input class="inp" type="file" id="imp_file" accept=".json,.txt,application/json,text/plain" onchange="readBackupFile(this)"><label for="imp_txt">或貼上備份內容</label>';
     h+='<textarea id="imp_txt" class="inp" style="min-height:80px;font-size:16px;resize:vertical"></textarea>';
     h+='<div style="display:flex;gap:8px;margin-top:12px"><button class="bs" onclick="set({modal:null})">取消</button><button class="bp" onclick="var o=parseImport(document.getElementById(\'imp_txt\').value);if(!o){toast(\'無法辨識內容\');return}importPreview(o)">預覽</button></div>';
@@ -2798,7 +2847,7 @@ function importModal(){
     var ad=S.imp.add,accountCount=S.imp.accounts.length,n=ad.length+accountCount;
     h+='<div style="font-size:12px;color:var(--muted);margin-bottom:10px">來源共 '+S.imp.src.tr.length+' 筆，其中 <b style="color:'+(ad.length?"var(--up)":"#fff")+'">'+ad.length+' 筆</b>是本機沒有的：</div>';
     h+='<div style="flex:1;overflow-y:auto;min-height:60px;border:1px solid var(--border);border-radius:10px;padding:4px 10px">';
-    if(accountCount)h+='<p class="opt-note">資金紀錄 '+accountCount+' 筆（餘額與還款）</p>';
+    if(accountCount)h+='<p class="opt-note">資產紀錄 '+accountCount+' 筆（現金、國泰或融資設定）</p>';
     if(!n)h+='<div style="font-size:12px;color:var(--dim);padding:14px 0;text-align:center">沒有需要補入的紀錄</div>';
     for(var i=0;i<ad.length;i++)h+='<div style="font-size:12px;padding:7px 0;border-bottom:0.5px solid var(--border)">'+H(esc(trDesc(ad[i])))+'</div>';
     h+='</div><div style="display:flex;gap:8px;margin-top:12px"><button class="bs" onclick="S.imp=null;S.modal=null;render()">取消</button><button class="bp" '+(n?"":"disabled")+' onclick="importApply()">補入 '+n+' 筆</button></div>';
@@ -2813,7 +2862,7 @@ function recoveryPage(){
   if(undo&&undo.tr&&missingRows({tr:undo.tr},true).length){
     h+='<p>'+new Date(undo.at).toLocaleString("zh-TW")+' 刪除 '+undo.tr.length+' 筆</p><button class="bs" onclick="openRecovery(UNDO_KEY)">檢視並復原</button>';
   }else h+='<p>目前沒有可復原的刪除紀錄。</p>';
-  h+='</div><div class="section-label">這台裝置的每日備份</div><div class="card"><p>每天首次開啟且有交易時自動備份，保留最近 7 個有備份的日期。點選日期可預覽並補回交易。</p>';
+  h+='</div><div class="section-label">這台裝置的每日備份</div><div class="card"><p>有交易、現金或國泰持股時，每天自動備份一次，保留最近 7 份。點選日期可預覽並補回缺少的紀錄。</p>';
   if(S.backupError)h+='<p style="color:var(--amber)">本機備份無法儲存。請先從選單匯出備份，並檢查裝置空間。</p>';
   if(!days.length)h+='<p>目前沒有每日備份。</p>';
   days.forEach(function(key){var day=key.slice(DAY_PREFIX.length);
@@ -2971,8 +3020,8 @@ function attachChartHover(){
 function renderDonut(slices,total){
   var colors=["#00FF88","#5b9cf5","#a48bf5","#fbbf24","#FF5252","#60a5fa","#f472b6","#34d399","#fb923c","#c084fc"];
   var cx=80,cy=80,R=64,r=42,D=ds();
-  var s='<div class="card"><div class="section-label" style="margin:0 0 12px">ALLOCATION · 配置</div>';
-  s+='<div style="display:flex;align-items:center;gap:16px"><div style="flex-shrink:0">';
+  var s='<div class="card" aria-label="資產配置"><div class="section-label" style="margin:0 0 12px">ALLOCATION · 配置</div>';
+  s+='<div class="alloc-body"><div>';
   s+='<svg width="160" height="160" viewBox="0 0 160 160">';
   var startAngle=-Math.PI/2;
   for(var i=0;i<slices.length;i++){
@@ -2988,15 +3037,15 @@ function renderDonut(slices,total){
     startAngle=endAngle;
   }
   s+='<text x="'+cx+'" y="'+(cy-2)+'" text-anchor="middle" fill="#fff" font-size="15" font-weight="700">'+slices.length+'</text>';
-  s+='<text x="'+cx+'" y="'+(cy+12)+'" text-anchor="middle" fill="#666" font-size="9">檔持倉</text>';
+  s+='<text x="'+cx+'" y="'+(cy+12)+'" text-anchor="middle" fill="#666" font-size="9">項資產</text>';
   s+='</svg></div><div style="flex:1;min-width:0;font-size:11px">';
   for(var i=0;i<slices.length;i++){
     var pct=total>0?(slices[i].v/total*100):0,col=colors[i%colors.length];
-    s+='<div style="display:flex;align-items:center;gap:6px;margin-bottom:6px">';
+    s+='<div class="alloc-row">';
     s+='<div style="width:7px;height:7px;border-radius:2px;background:'+col+';flex-shrink:0"></div>';
-    s+='<span style="font-weight:700;color:#fff;min-width:46px">'+slices[i].s+'</span>';
+    s+='<b>'+esc(slices[i].s)+'</b>';
     s+='<span style="color:var(--muted);white-space:nowrap">'+fm(pct)+'%</span>';
-    s+='<span style="color:var(--dim);font-size:10px;margin-left:auto;white-space:nowrap">'+H(dfmK(slices[i].v))+'</span>';
+    s+='<small>'+H(dfmK(slices[i].v))+'</small>';
     s+='</div>';
   }
   s+='</div></div></div>';
@@ -3050,9 +3099,7 @@ function render(passive){try{
     if(contractGroup&&contractGroup.qty){fin(optionDetail(contractGroup));return}
     S.v="home";S.det=null;
   }
-  if(S.v==="accounts"){fin(accountsPage(pf));return}
-  if(S.v==="accountEntry"&&S.accountDraft){fin(accountEntryPage());return}
-  if(S.v==="brokers"){fin(brokersPage());return}
+  if(S.v==="assetForm"&&S.assetDraft){fin(assetForm());return}
   if(S.v==="health"){fin(renderHealth());return}
   if(S.v==="recon"&&S.recon){fin(reconPage());return}
   if(S.v==="strategySettings"&&S.strategyDraft){fin(strategySettingsPage());return}
@@ -3102,18 +3149,11 @@ function render(passive){try{
         h+='<div style="padding:0 12px"><button type="button" class="strategy-link" onclick="openStrategyView(\''+strategy.base+'\')">查看 '+esc(strategy.base)+' 策略明細</button></div>';
       }
     }
-    if(pos.db>0){if(["USD","TWD"].includes(pos.cur)&&pos.lots.some(function(b){return b.m>0&&b.broker==="IBKR"}))h+='<button class="bs" type="button" onclick="openAccountEntry(\'repay\',\'IBKR\',\''+pos.cur+'\',\''+esc(pos.s)+'\')">用 IBKR 現金償還融資</button>';
+    if(pos.db>0){
       h+=sr("融資餘額",H("-"+ps+f(pos.db)),"var(--purple)");
       h+=sr("持倉淨值",H(mV!=null?ps+f(mV-pos.db):"—"),"var(--purple)")}
     h+=sr("持倉未實現損益",H(u!=null?(u>=0?"+":"-")+ps+f(Math.abs(u)):"—"),pc)+sr("持倉報酬率",H(rt!=null?(rt>=0?"+":"")+fm(rt)+"%":"—"),pc);
-    if(pos.tp!=="crypto"){
-      var byBroker=new Map();pos.lots.forEach(function(b){var t=findTr(b.id),name=t&&pendingBroker(t)?"待確認券商":brokerName(b.broker);byBroker.set(name,(byBroker.get(name)||0)+b.r)});
-      byBroker.forEach(function(qty,name){h+=sr(name+" 持股",H(fmQ(qty)+(tw?" 張":" 股")))});
-      var ibCost=pos.lots.reduce(function(sum,b){return sum+(b.broker==="IBKR"?b.r*b.p:0)},0);
-      if(ibCost>0&&S.tr.some(function(t){return t.symbol===pos.s&&isMargin(t)})){
-        h+=sr("IBKR 目前資金來源",pos.db<=1e-8?"全數現金":pos.db>=ibCost-1e-8?"全數融資":"部分現金、部分融資");
-      }
-    }
+    if(pos.tp!=="crypto")h+='<div class="sr"><span>融資比例 '+H(fm(pos.c?100*pos.db/pos.c:0)+'%')+'</span><button class="asset-link" data-sym="'+esc(pos.s)+'" onclick="openFunding(this.dataset.sym)">調整融資比例</button></div>';
     var hdD=heldDays(pos.lots);
     if(hdD!=null){h+=sr(pos.lots.length>1?"平均持有天數":"持有天數",fmDays(hdD),"#fff");
       var annD=(rt!=null&&hdD>=ANN_MIN_DAYS)?annualize(rt,hdD):null;
@@ -3213,7 +3253,6 @@ function render(passive){try{
     if(S.ed&&!F.id)initF(S.ed);var tw=F.cur==="TWD",ps=moneySign(F.cur);S._fCur=F.cur;S._fType=F.type;
     h+='<div class="hdr"><button class="hib" style="width:auto;padding:0 8px;font-size:18px;color:var(--muted)" onclick="S.ed=null;initF();set({v:\'home\'})">‹</button><div class="brand"><span class="brand-name">'+(S.ed?"編輯交易":"新增交易")+'</span></div><div style="width:36px"></div></div><div class="scr"><div class="cnt"><div class="card" style="padding:20px 18px">';
     if(!S.ed)h+='<button class="bs" type="button" style="width:100%;margin-bottom:14px" onclick="openOptionForm()">IBKR 期權</button>';
-    h+='<label id="brokerField" class="opt-label"'+(F.type==="crypto"?' hidden':'')+'>交易券商<select class="inp" id="f_broker" onchange="setFormBroker(this.value)">'+brokerOptions(F.broker)+'</select></label>';
     h+='<div style="font-size:11px;font-weight:700;color:var(--muted);margin-bottom:7px;letter-spacing:0.5px">市場</div><div style="display:flex;gap:8px;margin-bottom:14px"><button id="fcU" class="tg '+(F.cur==="USD"?"on":"")+'" onclick="setFCur(\'USD\')">🇺🇸 美股</button><button id="fcT" class="tg '+(F.cur==="TWD"?"tw":"")+'" onclick="setFCur(\'TWD\')">🇹🇼 台股</button><button id="fcJ" class="tg '+(F.cur==="JPY"?"on":"")+'" onclick="setFCur(\'JPY\')">🇯🇵 日股</button></div>';
     h+='<div style="font-size:11px;font-weight:700;color:var(--muted);margin-bottom:7px;letter-spacing:0.5px">操作</div><div style="display:flex;gap:8px;margin-bottom:14px"><button class="tg '+(F.action==="buy"?"on":"")+'" onclick="setFAct(\'buy\')">買入</button><button class="tg '+(F.action==="sell"?"sell":"")+'" onclick="setFAct(\'sell\')">賣出</button></div>';
     h+='<div id="fSymL" style="font-size:11px;font-weight:700;color:var(--muted);margin-bottom:7px;letter-spacing:0.5px">'+(tw?"股票代號":"代號")+'</div><input class="inp" id="f_s" value="'+esc(F.symbol)+'" oninput="updTot()" placeholder="'+(F.cur==="JPY"?"7203":tw?"2330":"TSLA")+'" autocomplete="off" autocapitalize="characters" spellcheck="false" style="margin-bottom:8px">';
@@ -3242,7 +3281,7 @@ function render(passive){try{
     if(F.action==="buy"&&!cathayForm()){
       h+='<div style="font-size:11px;font-weight:700;color:var(--muted);margin-bottom:7px;letter-spacing:0.5px">資金來源</div>';
       h+='<div style="display:flex;gap:8px;margin-bottom:6px"><button class="tg '+(F.fd!=="margin"?"on":"")+'" onclick="setFFd(\'cash\')">💵 現金</button><button class="tg '+(F.fd==="margin"?"mgn":"")+'" onclick="setFFd(\'margin\')">📈 融資</button></div>';
-      h+='<div class="opt-note">'+(F.fd==="margin"?'借款按買入金額加手續費登記。':'設定期初餘額後，買入款項與手續費會從同帳戶、同幣別現金扣除。')+'</div>';
+      if(F.fd==="margin")h+='<label class="opt-label">這筆融資比例（%）<input id="f_margin" class="inp" type="number" step="any" min="0" max="100" inputmode="decimal" value="'+esc(F.marginPct==null?100:F.marginPct)+'" oninput="readF()"></label>';
     }
     h+='<div class="trade-grid"><label>日期<input class="inp" id="f_d" type="date" value="'+F.date+'" onchange="updTot()"></label><label>時間<input class="inp" id="f_t" type="time" value="'+(F.tm||"")+'" onchange="updTot()"></label></div>';
     h+='<div id="lotsBox">'+buildLotsHtml()+'</div>';
@@ -3298,23 +3337,23 @@ function render(passive){try{
 
   if(S.v==="home"){
     if(!S.tr.length&&!pf.accounts.events.length){
-      h+=accountCard(pf);
+      h+=manualHoldings(pf);
       h+='<div style="text-align:center;padding:80px 20px"><div style="font-size:54px;margin-bottom:16px">📊</div><div style="font-weight:700;font-size:22px;margin-bottom:8px;letter-spacing:-0.4px">開始追蹤投資</div><div style="color:var(--muted);font-size:13px;margin-bottom:24px">支援美股、台股、日股及 IBKR 美股期權</div></div>';
     } else {
       /* ----- Aggregates ----- */
       var book=pf.options,hasOptions=book.groups.size>0;
-      var tMV=0,tDB=0,tU=toDisp(book.unrealized,"USD"),tRP=0,tTC=toDisp(book.basis,"USD"),tDay=0;
+      var tMV=0,tU=toDisp(book.unrealized,"USD"),tRP=0,tTC=toDisp(book.basis,"USD"),tDay=0;
       for(var i=0;i<pf.op.length;i++){var x=pf.op[i];if(isHidden(x.s))continue;
         var p=gp(x.s),tw=x.cur==="TWD",mv=p?p*x.q*(tw?1000:1):x.c;
-        tMV+=toDisp(mv,x.cur);tDB+=toDisp(x.db||0,x.cur);tU+=p?toDisp((p*(tw?1000:1)-x.avg)*x.q,x.cur):0;tTC+=toDisp(x.c,x.cur);
+        tMV+=toDisp(mv,x.cur);tU+=p?toDisp((p*(tw?1000:1)-x.avg)*x.q,x.cur):0;tTC+=toDisp(x.c,x.cur);
         }
       var todayBreak=computeTodayBreakdown(pf);tDay=todayBreak.total;
       for(var i=0;i<pf.cl.length;i++){if(!isHidden(pf.cl[i].s))tRP+=toDisp(pf.cl[i].pnl,pf.cl[i].cur)}
       var totalPnl=tU+tRP,totalPnlPct=tTC>0?(totalPnl/tTC*100):0,D=ds();
-      /* 總資產 = 淨值 = 持倉市值 − 融資餘額。tDB is 0 for an all-cash book, so this is
-         numerically identical to the old tMV for anyone not using margin. */
-      var cashTotal=toDisp(totalCash(pf.accounts,"USD"),"USD")+toDisp(totalCash(pf.accounts,"TWD"),"TWD");
-      var tEQ=tMV+toDisp(book.value,"USD")+cashTotal-tDB;
+      var finance=financeTotals(pf),cashTotal=walletDisplayTotal(pf.accounts),ctValue=pf.cathay.reduce(function(sum,x){return sum+toDisp(x.qty*x.price,x.cur)},0);
+      var outsideDebt=pf.op.reduce(function(sum,x){return sum+(!isHidden(x.s)&&x.tp==="crypto"?toDisp(x.db,x.cur):0)},0);
+      var visibleCash=cashTotal+walletCurrencies().reduce(function(sum,cur){var d=hiddenInferredDebt(pf,cur);return sum+(d?toDisp(d,cur):0)},0);
+      var tEQ=tMV+toDisp(book.value,"USD")+ctValue+visibleCash-outsideDebt;
       /* 今日 % stays measured against MARKET VALUE, not equity: it answers "我的持股今天
          漲跌多少"，跟下方每檔的 % 同一把尺；用淨值會被槓桿放大到看不懂。 */
       var dayPct=todayBreak.base>0?(tDay/todayBreak.base*100):0;
@@ -3348,9 +3387,11 @@ function render(passive){try{
       /* === ALLOCATION (moved up) === */
       var slices=[];
       for(var i=0;i<pf.op.length;i++){var x=pf.op[i];if(isHidden(x.s))continue;var p=gp(x.s),tw=x.cur==="TWD",mv=p?p*x.q*(tw?1000:1):x.c;slices.push({s:x.s,v:toDisp(mv,x.cur)})}
-      if(cashTotal>0)slices.push({s:"現金",v:cashTotal});
-      if(slices.length>1){slices.sort(function(a,b){return b.v-a.v});h+=renderDonut(slices,tMV+Math.max(0,cashTotal))}
-
+      book.groups.forEach(function(g){if(g.value>0)slices.push({s:symbolLabel(g.s),v:toDisp(g.value,"USD")})});
+      pf.cathay.forEach(function(p){slices.push({s:"國泰 · "+p.symbol,v:toDisp(p.qty*p.price,p.cur)})});
+      if(finance.positiveCash>0)slices.push({s:"現金",v:finance.positiveCash});
+      slices=slices.filter(function(x){return Number.isFinite(x.v)&&x.v>0}).sort(function(a,b){return b.v-a.v});
+      if(slices.length)h+=renderDonut(slices,slices.reduce(function(sum,x){return sum+x.v},0));
       /* === PORTFOLIO === */
       h+='<div class="section-label">PORTFOLIO · 投資組合</div>';
       h+='<div class="port-card">';
@@ -3362,6 +3403,7 @@ function render(passive){try{
       h+='<div class="port-mini"><span class="port-mini-l">已實現</span><span class="port-mini-v" style="color:'+(tRP>=0?"var(--up)":"var(--down)")+'">'+H((tRP>=0?"+":"-")+dfmK(Math.abs(tRP)))+'</span></div>';
       h+='<div class="port-mini"><span class="port-mini-l">'+(hasOptions?"持倉淨成本":"成本")+'</span><span class="port-mini-v" style="color:#fff">'+H(dfmK(tTC))+'</span></div>';
       h+='</div></div>';
+      h+='<div class="card funding-strip" aria-label="融資槓桿"><span>IBKR 槓桿 <b>'+pctValue(finance.ibLev)+'</b></span><span>淨借款 <b>'+assetMoney(finance.ibDebt,S.cur)+'</b></span><span>整體 <b>'+pctValue(finance.totalLev)+'</b></span></div>';
       h+=optionHoldings(book);
       /* === PERFORMANCE CARD === */
       h+='<div class="section-label">PERFORMANCE · 績效</div>';
@@ -3381,7 +3423,7 @@ function render(passive){try{
       h+='<button class="rp '+(S.chartRange==="custom"?"on":"")+'" onclick="S.chartRange=\'custom\';if(!S.chartCustom)S.chartCustom={};render()">自訂</button></div>';
       if(S.chartRange==="custom"){var ccf=S.chartCustom&&S.chartCustom.from||"",cct=S.chartCustom&&S.chartCustom.to||"";h+='<div style="display:flex;gap:8px;margin-top:10px"><input type="date" class="inp" style="flex:1;font-size:12px;padding:8px" value="'+ccf+'" onchange="if(!S.chartCustom)S.chartCustom={};S.chartCustom.from=this.value;render()"><input type="date" class="inp" style="flex:1;font-size:12px;padding:8px" value="'+cct+'" onchange="if(!S.chartCustom)S.chartCustom={};S.chartCustom.to=this.value;render()"></div>'}
       var hint="";
-      if(S.chartView==="mv")hint="淨值是顯示中持倉的市值加上已登記的現金，再扣除融資。舊日期沿用當時記下的餘額。";
+      if(S.chartView==="mv")hint="淨值包含顯示中的持倉、國泰市值與帳戶淨現金。負現金已反映借款。";
       else hint="淨損益 = 市值 − 累計投入成本（含手續費）。不受加碼/減碼與融資影響，純看實際賺賠。";
       h+='<div style="margin-top:10px;font-size:10px;color:var(--dim);line-height:1.55;letter-spacing:0.2px">💡 '+hint+'</div>';
       h+='</div>';
@@ -3393,7 +3435,7 @@ function render(passive){try{
         var active=S.costView===choice[0];h+='<button type="button" aria-pressed="'+active+'" class="perf-tab '+(active?"on":"")+'" onclick="setHoldingCostView(\''+choice[0]+'\')">'+choice[1]+'</button>';
       });
       h+='</div></div>';
-      h+=accountCard(pf);
+      h+=manualHoldings(pf);
       if(showStrategies)h+=strategyOverview(pf);
       else if(pf.op.some(function(x){return !isHidden(x.s)})){
         h+='<p class="cost-note">'+(showBreakEven?"算進同一標的歷次賣出的賺賠，未來賣出費用另計。":"手上部位的平均買入成本，含買入手續費。")+'</p>';

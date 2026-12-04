@@ -110,6 +110,27 @@ const voided={voided:true,at:103};
 post([],{}, {[repayKey]:voided});
 post([],{}, {[repayKey]:repayment});
 assert.deepEqual(JSON.parse(read().prices)[repayKey],voided);
+const usdCorrection={kind:"wallet",broker:"IBKR",cur:"USD",amount:-7000,date:"2026-11-19",tm:"15:45",
+  at:200,recordedAt:198,seen:["recent-sale"]};
+const checkpoint={"@account:usd-correction":usdCorrection};
+const holding={kind:"cathay",symbol:"SAMPLE",cur:"USD",qty:2,price:50,date:"2026-11-19",tm:"15:45",at:201};
+const positionKey="@account:cathay-SAMPLE", secondKey="@account:cathay-OTHER";
+const otherHolding={...holding,symbol:"OTHER",qty:1,at:202};
+const funded={...buy,id:"funded",broker:"IBKR",fd:"margin",marginPct:40,enteredAt:200,enteredLocal:"2026-11-19 15:45"};
+post([funded],{}, {...checkpoint,[positionKey]:holding});
+post([],{}, {[secondKey]:otherHolding});
+const updated={...holding,qty:3,at:203};
+post([],{}, {[positionKey]:updated});
+post([],{}, {[positionKey]:holding});
+let snapshots=JSON.parse(read().prices);
+assert.deepEqual(snapshots[positionKey],updated);
+assert.deepEqual(snapshots[secondKey],otherHolding);
+assert.deepEqual(snapshots["@account:usd-correction"],usdCorrection);
+assert.deepEqual(JSON.parse(read().trades).find(t=>t.id===funded.id),funded);
+const soldOut={...updated,qty:0,at:204};
+post([],{}, {[positionKey]:soldOut});
+post([],{}, {[positionKey]:updated});
+assert.deepEqual(JSON.parse(read().prices)[positionKey],soldOut);
 // Options use the existing v13 chart batch, even in an options-only portfolio.
 const ticker="TSLL261127C00010000", printTs=Date.parse("2026-11-23T20:59:41Z")/1000;
 server.UrlFetchApp={fetchAll:requests=>{
@@ -143,4 +164,4 @@ assert.equal(prices.TEST.p,20);
 delete quote.overnightMarketTime;
 server.addNightPrices(["TEST"],prices);
 assert.equal(prices.TEST.p,20);
-console.log("GAS v13 OK — sync, restore, option quotes, overnight price and stale-data fallback");
+console.log("GAS v13 OK — sync, restore, wallet, Cathay holdings, option quotes and overnight prices");
