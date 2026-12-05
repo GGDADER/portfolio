@@ -86,7 +86,7 @@ class PortfolioTests(unittest.TestCase):
         self.set_wallet(3000)
         cash = p.get_by_role("region", name="現金持倉").locator("[data-cash]")
         expect(cash).to_have_text("US$3,000.00")
-        expect(p.locator(".alloc-row").filter(has_text="現金")).to_contain_text("100.00%")
+        expect(p.locator(".alloc-row")).to_have_count(0)
         p.locator(".fab").click()
         expect(p.get_by_label("交易券商")).to_have_count(0)
         p.locator("#f_s").fill("SAMPLE")
@@ -105,12 +105,20 @@ class PortfolioTests(unittest.TestCase):
         self.assertEqual(p.locator("form.asset-form input:not([type=checkbox])").count(), 3)
         p.get_by_label("股票代號").fill("PASSIVE")
         p.get_by_label("股數", exact=True).fill("10")
+        expect(p.get_by_label("每股現價")).to_be_hidden()
+        p.locator(".ct-valuation summary").click()
         p.get_by_label("每股現價").fill("50")
+        expect(p.locator("#ct_value")).to_have_text("US$500.00")
+        p.get_by_label("每股現價").blur()
         p.get_by_role("button", name="儲存", exact=True).click()
         expect(p.locator(".port-val")).to_have_text("$3,500.00")
         expect(cash).to_have_text("−US$7,000.00")
+        expect(p.locator(".ct-row")).not_to_contain_text("US$")
+        p.get_by_role("button",name="展開現價與持倉價值").click()
         expect(p.locator(".ct-row")).to_contain_text("US$500.00")
-        expect(p.locator(".alloc-row").filter(has_text="國泰 · PASSIVE")).to_contain_text("4.76%")
+        p.get_by_role("button",name="收合現價與持倉價值").click()
+        expect(p.locator(".alloc-row").filter(has_text="PASSIVE")).to_contain_text("9.09%")
+        expect(p.locator(".hold-manual")).to_contain_text("10 股")
         risks = p.evaluate("financeTotals(calc())")
         self.assertAlmostEqual(risks["ibLev"], 10000/3000)
         self.assertAlmostEqual(risks["totalLev"], 1+7000/3500)
@@ -136,6 +144,7 @@ class PortfolioTests(unittest.TestCase):
         p.get_by_role("button", name="＋ 新增持股").click()
         p.locator("#ct_symbol").fill("DEMO")
         p.locator("#ct_qty").fill("1.5")
+        p.locator(".ct-valuation summary").click()
         p.locator("#ct_price").fill("24")
         expect(p.locator("#ct_include")).to_be_checked()
         p.get_by_role("button", name="儲存", exact=True).click()
@@ -144,11 +153,18 @@ class PortfolioTests(unittest.TestCase):
             return p.evaluate("""() => {const pf=calc(),f=financeTotals(pf);return [pf.op[0].q,
               pf.op[0].c,pf.cathay.map(x=>[x.qty,x.price]),pf.cl[0].pnl,f.ibEquity,f.totalEquity]}""")
         self.assertEqual(book(), [1.5,21,[[1.5,24]],9,33,69])
+        expect(p.locator(".hold .hold-prices").first).to_contain_text("3 股")
+        expect(p.locator(".alloc-row")).to_have_count(1)
+        expect(p.locator(".alloc-row")).to_contain_text("3 股")
+        self.assertEqual(p.evaluate("buildChartSeries(ld(HK,[])).at(-1).pnl"),33)
         p.locator(".ct-row").click()
         p.get_by_label("股數", exact=True).fill("2")
+        p.locator(".ct-valuation summary").click()
         p.get_by_label("每股現價").fill("25")
         p.get_by_role("button", name="儲存", exact=True).click()
         self.assertEqual(book(), [1.5,21,[[2,25]],9,33,83])
+        expect(p.locator(".hold .hold-prices").first).to_contain_text("3.5 股")
+        self.assertEqual(p.evaluate("buildChartSeries(ld(HK,[])).at(-1).pnl"),33)
         p.evaluate("quickTrade('DEMO','sell')")
         p.locator("#f_t").fill("")
         self.assertEqual(p.evaluate("openQty('DEMO')"), 1.5)
@@ -170,6 +186,7 @@ class PortfolioTests(unittest.TestCase):
         p.get_by_role("button",name="＋ 新增持股").click()
         p.locator("#ct_symbol").fill("DEMO")
         p.locator("#ct_qty").fill("2")
+        p.locator(".ct-valuation summary").click()
         p.locator("#ct_price").fill("15")
         p.locator("#ct_include").uncheck()
         p.get_by_role("button",name="儲存",exact=True).click()
@@ -189,6 +206,115 @@ class PortfolioTests(unittest.TestCase):
         p.locator("#f_fe").fill("0")
         p.locator("#sbtn").click()
         self.assertEqual(p.evaluate("[S.tr.at(-1).marginPct,calc().op[0].db,accountCash(calc().accounts,'IBKR','USD')]"), [40,14.5,10])
+
+    def test_quantity_only_holding_and_allocation_in_shares(self):
+        p = self.page
+        self.empty_custom_book()
+        p.evaluate("""S.tr=[{id:'tw',type:'stock',symbol:'9999',action:'buy',qty:.25,price:10,
+          cur:'TWD',date:'2026-11-01',broker:'IBKR'}];S.pr={'9999':{p:15}};saveLocal();render()""")
+        for symbol, qty in [("9999","50"),("SAMPLE","100")]:
+            p.get_by_role("button",name="＋ 新增持股").click()
+            p.get_by_label("股票代號").fill(symbol)
+            p.get_by_label("股數",exact=True).fill(qty)
+            expect(p.get_by_label("每股現價")).to_be_hidden()
+            p.get_by_label("股數",exact=True).blur()
+            p.get_by_role("button",name="儲存",exact=True).click()
+        alloc = p.locator(".alloc-row")
+        expect(alloc).to_have_count(2)
+        expect(p.locator("[aria-label='持股配置'] svg text").first).to_have_text("400")
+        expect(alloc.filter(has_text="9999")).to_contain_text("300 股")
+        expect(alloc.filter(has_text="9999")).to_contain_text("75.00%")
+        expect(p.locator(".hold").filter(has_text="9999")).to_contain_text("300 股")
+        expect(p.locator(".port-main")).to_contain_text("1 檔國泰持股待報價")
+        self.assertEqual(p.evaluate("parseImport(JSON.stringify(backupData())).accounts[cathayKey('SAMPLE')].qty"),100)
+        self.assertIsNone(p.evaluate("S.pr[cathayKey('SAMPLE')].price??null"))
+        p.get_by_role("button",name="展開現價與持倉價值").click()
+        expect(p.locator(".ct-row").filter(has_text="9999")).to_contain_text("NT$750.00")
+        expect(p.locator(".ct-row").filter(has_text="SAMPLE")).to_contain_text("待報價")
+        base_pnl = p.evaluate("buildChartSeries(ld(HK,[])).at(-1).pnl")
+        p.clock.set_fixed_time("2026-11-20T01:25:00+08:00")
+        p.evaluate("""() => {batchQuotes=async syms=>syms.includes('SAMPLE')
+          ?{SAMPLE:{p:2000,prev:1900,sess:'regular',ts:Date.now()/1000}}:{}}""")
+        p.get_by_title("更新報價",exact=True).click()
+        p.wait_for_function("!S.pBusy && gp('SAMPLE')===2000")
+        expect(alloc.filter(has_text="SAMPLE")).to_contain_text("25.00%")
+        expect(p.locator(".port-main")).not_to_contain_text("待報價")
+        self.assertEqual(p.evaluate("buildChartSeries(ld(HK,[])).at(-1).pnl"), base_pnl)
+        p.locator(".hold-manual").click()
+        expect(p.get_by_label("每股現價")).to_be_hidden()
+        p.get_by_label("股數",exact=True).fill("101")
+        p.get_by_label("股數",exact=True).blur()
+        p.get_by_role("button",name="儲存",exact=True).click()
+        p.wait_for_function("!S._syT && !S.syncing && !S.pBusy",timeout=20000)
+        p.reload()
+        expect(p.locator(".hold-manual")).to_contain_text("101 股")
+        expect(p.get_by_role("button",name="展開現價與持倉價值")).to_be_visible()
+        self.assertLessEqual(p.evaluate("document.documentElement.scrollWidth"), p.viewport_size["width"])
+
+    def test_upgrade_repairs_split_profit_without_changing_equity_or_trades(self):
+        p = self.page
+        self.empty_custom_book()
+        p.evaluate("""() => {
+          const ev={date:'2026-11-18',tm:'12:00',at:100,cur:'USD',symbol:'SAMPLE'};
+          const split={...ev,kind:'split',seen:[],lots:[{id:'one',qty:300}]};
+          S.tr=[{id:'one',date:'2026-11-01',type:'stock',action:'buy',symbol:'SAMPLE',cur:'USD',qty:400,price:100}];
+          S.pr={SAMPLE:{p:200},[cathayKey('SAMPLE')]:{...ev,kind:'cathay',qty:300,price:200,split}};
+          const full={d:'2026-11-19',r:32,u:78000,t:0,ci_u:40000,ci_t:0};
+          const old=d=>({d,r:32,u:20000,t:0,ci_u:10000,ci_t:0,ext_u:60000,ext_t:0});
+          sv(DAY_PREFIX+'2026-11-19',{history:[full]});sv(HK,['2026-11-18','2026-11-19',localDate()].map(old));
+          saveLocal();sv('pt_cv','pnl');
+        }""")
+        p.reload()
+        series = p.evaluate("buildChartSeries(ld(HK,[])).map(h=>[h.d,h.eq,h.pnl])")
+        self.assertEqual(series,[["2026-11-18",80000,None],["2026-11-19",80000,38000],["2026-11-20",80000,40000]])
+        expect(p.locator(".perf-card")).to_contain_text("40,000.00")
+        expect(p.locator(".perf-card")).to_contain_text("2026-11-18")
+        expect(p.locator(".hold .hold-prices").first).to_contain_text("400 股")
+        expect(p.locator(".hold-pnl")).to_have_text("+$40,000.00")
+        expect(p.locator(".port-sub")).to_contain_text("40,000.00")
+        self.assertEqual(p.evaluate("S.tr.length"),1)
+        self.assertEqual(p.evaluate("financeTotals(calc()).ibEquity"),20000)
+        self.assertTrue(p.evaluate("""() => {
+          const fixed=ld(HK,[]).at(-1), old={...fixed,u:20000,ci_u:10000,ext_u:60000};delete old.pnlBasis;
+          const a={hist:[fixed]}, b={hist:[old]};
+          return mergePortfolio(a,b).hist[0].pnlBasis==='trades'&&mergePortfolio(b,a).hist[0].pnlBasis==='trades';
+        }"""))
+        p.locator(".hold").filter(has_text="SAMPLE").click()
+        expect(p.locator(".sr").filter(has_text="IBKR / 國泰")).to_contain_text("100 股 / 300 股")
+        expect(p.get_by_text("已平 300",exact=False)).to_have_count(0)
+
+    def test_overnight_upgrade_uses_archived_quotes_and_rejects_later_prices(self):
+        p = self.page
+        self.empty_custom_book()
+        p.evaluate("""() => {
+          const day='2026-11-19',at=Date.parse(day+'T18:00:00+08:00');
+          const ev={kind:'cathay',symbol:'SAMPLE',date:'2026-11-18',tm:'14:00',at:100,cur:'USD',qty:300,price:200};
+          ev.split={...ev,kind:'split',lots:[{id:'one',qty:300}],seen:[]};
+          S.tr=[{id:'one',date:'2026-11-01',type:'stock',action:'buy',symbol:'SAMPLE',cur:'USD',qty:400,price:100}];
+          S.pr={SAMPLE:{p:200,at},[cathayKey('SAMPLE')]:ev,[cathayKey('EXTRA')]:{
+            ...ev,split:null,symbol:'EXTRA',qty:5,price:999}};
+          const old={d:day,r:32,u:20000,t:0,ci_u:10000,ci_t:0,ext_u:64995,ext_t:0};
+          sv(HK,[{...old,d:'2026-11-18'},old]);sv(DAY_PREFIX+localDate(),backupData());
+          S.pr.SAMPLE={p:225,at:Date.now()};saveLocal();
+        }""")
+        p.reload()
+        yesterday = p.evaluate("buildChartSeries(ld(HK,[])).find(r=>r.d==='2026-11-19')")
+        self.assertEqual([yesterday["eq"],yesterday["pnl"]],[84995,40000])
+        self.assertIsNone(p.evaluate("buildChartSeries(ld(HK,[])).find(r=>r.d==='2026-11-18').pnl"))
+        self.assertTrue(p.evaluate("""() => {
+          const book=ld(DAY_PREFIX+localDate(),{}), h=book.history.at(-1);
+          const wrong={...book,prices:{...book.prices,SAMPLE:{...book.prices.SAMPLE,p:199}}};
+          return replayCathayHistory(h,wrong)===null&&replayCathayHistory(h,{...book,prices:S.pr})===null;
+        }"""))
+        converted = p.evaluate("""() => {
+          const b=ld(DAY_PREFIX+localDate(),{}),h={...b.history.at(-1),u:21000,ci_u:10500};
+          const tr=b.trades[0],c={...tr,symbol:'1234.T',cur:'JPY',qty:50,price:1000};
+          b.trades.push({...c,id:'yen1'},{...c,id:'yen2',broker:'CATHAY'},
+            {...tr,id:'tw',symbol:'9999',cur:'TWD',broker:'CATHAY',qty:.01,price:80});
+          const at=b.prices.SAMPLE.at;b.prices['1234.T']={p:2000,at};b.prices['9999']={p:65,at};
+          return replayCathayHistory(h,b);
+        }""")
+        self.assertEqual(converted,{"u":41000,"t":-150})
 
     def test_simple_wallet_old_data_cash_fees_options_and_currencies(self):
         p=self.page
