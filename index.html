@@ -276,7 +276,7 @@ html,body{font-family:-apple-system,'SF Pro Display','Noto Sans TC',system-ui,sa
 /* ============================================================
    ===============  設定區（要改參數改這裡）  ==================
    ============================================================ */
-var APP_VER="v10.15";       /* 本檔版本，改動時請一併更新 */
+var APP_VER="v10.15.1";       /* 本檔版本，改動時請一併更新 */
 var GAS_VER="v13";         /* 需搭配的 Apps Script 版本（?action=ping 可驗證）*/
 
 /* 網路逾時與輪詢間隔（毫秒）。任何一次「更新報價」都不會超過 REFRESH_TIMEOUT_MS，
@@ -3156,10 +3156,12 @@ function attachChartHover(){
   overlay.addEventListener("touchcancel",leaveHandler);
 }
 
-function renderDonut(slices,total){
+function renderDonut(slices,total,pending){
   var colors=["#00FF88","#5b9cf5","#a48bf5","#fbbf24","#FF5252","#60a5fa","#f472b6","#34d399","#fb923c","#c084fc"];
   var cx=80,cy=80,R=64,r=42;
-  var s='<div class="card" aria-label="持股配置"><div class="section-label" style="margin:0 0 12px">ALLOCATION · 持股配置（按股數）</div>';
+  var s='<div class="card" aria-label="持股配置"><div class="section-label" style="margin:0 0 12px">ALLOCATION · 持股配置（按市值）</div>';
+  var note=pending.length?'<p class="opt-note">'+pending.map(esc).join('、')+' 有部位待報價或匯率，占比僅計已估值部位。</p>':'';
+  if(!slices.length)return s+note+'</div>';
   s+='<div class="alloc-body"><div>';
   s+='<svg width="160" height="160" viewBox="0 0 160 160">';
   var startAngle=-Math.PI/2;
@@ -3175,9 +3177,9 @@ function renderDonut(slices,total){
     }
     startAngle=endAngle;
   }
-  var totalLabel=S.hide?"•••":total.toLocaleString("en-US",{maximumFractionDigits:4});
+  var totalLabel=S.hide?"•••":dfmK(total);
   s+='<text x="'+cx+'" y="'+(cy-2)+'" text-anchor="middle" fill="#fff" font-size="15" font-weight="700"'+(totalLabel.length>8?' textLength="71" lengthAdjust="spacingAndGlyphs"':'')+'>'+totalLabel+'</text>';
-  s+='<text x="'+cx+'" y="'+(cy+12)+'" text-anchor="middle" fill="#999" font-size="9">總股數</text>';
+  s+='<text x="'+cx+'" y="'+(cy+12)+'" text-anchor="middle" fill="#999" font-size="9">'+(pending.length?'已估市值':'股票總市值')+'</text>';
   s+='</svg></div><div style="flex:1;min-width:0;font-size:11px">';
   for(var i=0;i<slices.length;i++){
     var pct=total>0?(slices[i].v/total*100):0,col=colors[i%colors.length];
@@ -3185,10 +3187,10 @@ function renderDonut(slices,total){
     s+='<div style="width:7px;height:7px;border-radius:2px;background:'+col+';flex-shrink:0"></div>';
     s+='<b>'+esc(slices[i].s)+'</b>';
     s+='<span style="color:var(--muted);white-space:nowrap">'+fm(pct)+'%</span>';
-    s+='<small>'+H(fmQ(slices[i].v)+' 股')+'</small>';
+    s+='<small>'+H(ds()+dfm(slices[i].v))+'</small>';
     s+='</div>';
   }
-  s+='</div></div></div>';
+  s+='</div></div>'+note+'</div>';
   return s;
 }
 
@@ -3540,10 +3542,17 @@ function render(passive){try{
       h+='</div>';
 
       /* === ALLOCATION (moved up) === */
-      var slices=visibleHoldings.filter(function(row){return row.tp!=="crypto"}).map(function(row){
-        return {s:row.s,v:row.q*cathayUnits(row)};
-      }).sort(function(a,b){return b.v-a.v});
-      if(slices.length)h+=renderDonut(slices,slices.reduce(function(sum,x){return sum+x.v},0));
+      var slices=[],pendingStocks=[];
+      visibleHoldings.forEach(function(row){
+        if(row.tp==="crypto")return;
+        var ct=row.cathay,unit=cathayUnits(row),mainQty=row.q-(ct?ct.qty/unit:0),quote=gp(row.s);
+        var amount=(mainQty>QE&&quote>0?mainQty*unit*quote:0)+(ct&&!ct.estimated&&ct.price>0?ct.qty*ct.price:0);
+        var value=toDisp(amount,row.cur);
+        if((mainQty>QE&&!(quote>0))||(ct&&(ct.estimated||!(ct.price>0)))||!Number.isFinite(value))pendingStocks.push(row.s);
+        if(Number.isFinite(value)&&value>0)slices.push({s:row.s,v:value});
+      });
+      slices.sort(function(a,b){return b.v-a.v});
+      if(slices.length||pendingStocks.length)h+=renderDonut(slices,slices.reduce(function(sum,x){return sum+x.v},0),pendingStocks);
       /* === PORTFOLIO === */
       h+='<div class="section-label">PORTFOLIO · 投資組合</div>';
       h+='<div class="port-card">';

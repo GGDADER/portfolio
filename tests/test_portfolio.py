@@ -100,6 +100,7 @@ class PortfolioTests(unittest.TestCase):
         expect(cash).to_have_text("−US$7,000.00")
         expect(p.locator(".funding-strip")).to_contain_text("3.33 倍")
         expect(p.locator(".port-val")).to_have_text("$3,000.00")
+        p.evaluate("S.pr.SAMPLE={p:100};saveLocal();render()")
         expect(p.locator(".alloc-row").filter(has_text="現金")).to_have_count(0)
         p.get_by_role("button", name="＋ 新增持股").click()
         self.assertEqual(p.locator("form.asset-form input:not([type=checkbox])").count(), 3)
@@ -117,7 +118,7 @@ class PortfolioTests(unittest.TestCase):
         p.get_by_role("button",name="展開現價與持倉價值").click()
         expect(p.locator(".ct-row")).to_contain_text("US$500.00")
         p.get_by_role("button",name="收合現價與持倉價值").click()
-        expect(p.locator(".alloc-row").filter(has_text="PASSIVE")).to_contain_text("9.09%")
+        expect(p.locator(".alloc-row").filter(has_text="PASSIVE")).to_contain_text("4.76%")
         expect(p.locator(".hold-manual")).to_contain_text("10 股")
         risks = p.evaluate("financeTotals(calc())")
         self.assertAlmostEqual(risks["ibLev"], 10000/3000)
@@ -155,7 +156,7 @@ class PortfolioTests(unittest.TestCase):
         self.assertEqual(book(), [1.5,21,[[1.5,24]],9,33,69])
         expect(p.locator(".hold .hold-prices").first).to_contain_text("3 股")
         expect(p.locator(".alloc-row")).to_have_count(1)
-        expect(p.locator(".alloc-row")).to_contain_text("3 股")
+        expect(p.locator(".alloc-row")).to_contain_text("$69.00")
         self.assertEqual(p.evaluate("buildChartSeries(ld(HK,[])).at(-1).pnl"),33)
         p.locator(".ct-row").click()
         p.get_by_label("股數", exact=True).fill("2")
@@ -207,10 +208,10 @@ class PortfolioTests(unittest.TestCase):
         p.locator("#sbtn").click()
         self.assertEqual(p.evaluate("[S.tr.at(-1).marginPct,calc().op[0].db,accountCash(calc().accounts,'IBKR','USD')]"), [40,14.5,10])
 
-    def test_quantity_only_holding_and_allocation_in_shares(self):
+    def test_quantity_only_holding_and_allocation_by_market_value(self):
         p = self.page
         self.empty_custom_book()
-        p.evaluate("""S.tr=[{id:'tw',type:'stock',symbol:'9999',action:'buy',qty:.25,price:10,
+        p.evaluate("""S.rate=30;S.tr=[{id:'tw',type:'stock',symbol:'9999',action:'buy',qty:.25,price:10,
           cur:'TWD',date:'2026-11-01',broker:'IBKR'}];S.pr={'9999':{p:15}};saveLocal();render()""")
         for symbol, qty in [("9999","50"),("SAMPLE","100")]:
             p.get_by_role("button",name="＋ 新增持股").click()
@@ -220,10 +221,11 @@ class PortfolioTests(unittest.TestCase):
             p.get_by_label("股數",exact=True).blur()
             p.get_by_role("button",name="儲存",exact=True).click()
         alloc = p.locator(".alloc-row")
-        expect(alloc).to_have_count(2)
-        expect(p.locator("[aria-label='持股配置'] svg text").first).to_have_text("400")
-        expect(alloc.filter(has_text="9999")).to_contain_text("300 股")
-        expect(alloc.filter(has_text="9999")).to_contain_text("75.00%")
+        expect(alloc).to_have_count(1)
+        expect(p.locator("[aria-label='持股配置'] svg text").first).to_have_text("$150")
+        expect(alloc.filter(has_text="9999")).to_contain_text("$150.00")
+        expect(alloc.filter(has_text="9999")).to_contain_text("100.00%")
+        expect(p.locator("[aria-label='持股配置']")).to_contain_text("SAMPLE 有部位待報價")
         expect(p.locator(".hold").filter(has_text="9999")).to_contain_text("300 股")
         expect(p.locator(".port-main")).to_contain_text("1 檔國泰持股待報價")
         self.assertEqual(p.evaluate("parseImport(JSON.stringify(backupData())).accounts[cathayKey('SAMPLE')].qty"),100)
@@ -237,7 +239,9 @@ class PortfolioTests(unittest.TestCase):
           ?{SAMPLE:{p:2000,prev:1900,sess:'regular',ts:Date.now()/1000}}:{}}""")
         p.get_by_title("更新報價",exact=True).click()
         p.wait_for_function("!S.pBusy && gp('SAMPLE')===2000")
-        expect(alloc.filter(has_text="SAMPLE")).to_contain_text("25.00%")
+        expect(alloc).to_have_count(2)
+        expect(alloc.filter(has_text="SAMPLE")).to_contain_text("99.93%")
+        expect(alloc.filter(has_text="9999")).to_contain_text("0.07%")
         expect(p.locator(".port-main")).not_to_contain_text("待報價")
         self.assertEqual(p.evaluate("buildChartSeries(ld(HK,[])).at(-1).pnl"), base_pnl)
         p.locator(".hold-manual").click()
