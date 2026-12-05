@@ -198,6 +198,8 @@ html,body{font-family:-apple-system,'SF Pro Display','Noto Sans TC',system-ui,sa
 .trade-note-field textarea{display:block;margin:6px 0;min-height:64px;resize:vertical;font-size:16px}
 .trade-note-field textarea:not(:placeholder-shown)+button{display:none}
 .trade-note{margin-top:5px;font-size:12px;line-height:1.5;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere}
+.rotation-form{margin:12px 0}.rotation-form .trade-grid{margin:8px 0}.rotation-form .fchip{min-height:44px}
+.rotation-report{margin-top:8px;border-left:2px solid var(--border);padding-left:10px;color:var(--muted);font-size:12px;line-height:1.65;overflow-wrap:anywhere}
 .manual-assets h2{font-size:16px}
 .asset-head,.asset-line,.funding-strip{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .asset-head .perf-tabs{margin:0}
@@ -276,7 +278,7 @@ html,body{font-family:-apple-system,'SF Pro Display','Noto Sans TC',system-ui,sa
 /* ============================================================
    ===============  設定區（要改參數改這裡）  ==================
    ============================================================ */
-var APP_VER="v10.15.1";       /* 本檔版本，改動時請一併更新 */
+var APP_VER="v10.16";       /* 本檔版本，改動時請一併更新 */
 var GAS_VER="v13";         /* 需搭配的 Apps Script 版本（?action=ping 可驗證）*/
 
 /* 網路逾時與輪詢間隔（毫秒）。任何一次「更新報價」都不會超過 REFRESH_TIMEOUT_MS，
@@ -760,6 +762,7 @@ function validImportTrade(t){
     &&(!t.date||validTradeDay(t.date))&&(!t.tm||/^([01]\d|2[0-3]):[0-5]\d$/.test(t.tm))
     &&(!t.action||t.action==="buy"||t.action==="sell")&&(!t.cur||t.cur==="USD"||t.cur==="TWD"||(t.cur==="JPY"&&isJP(t.symbol)))
     &&(!t.lots||(Array.isArray(t.lots)&&t.lots.every(validTradeId)))
+    &&(t.rotation==null||(Array.isArray(t.rotation)&&t.rotation.length===rotationLegs(t).length))
     &&(t.marginPct==null||(isMargin(t)&&Number.isFinite(t.marginPct)&&t.marginPct>=0&&t.marginPct<=100))
     &&[t.fee,t.fr,t.u,t.enteredAt].every(function(v){return v==null||isFinite(+v)});
 }
@@ -1550,6 +1553,14 @@ function fetchPrices(silent){
   pf.holdings.forEach(function(row){
     if(!row.tracked&&!(S.pr[cathayKey(row.s)]||{}).price)quotePositions.push(row);
   });
+  var requested=new Set(quotePositions.map(function(p){return p.s}));
+  S.tr.forEach(function(t){
+    var legs=rotationLegs(t);if(!legs.length)return;
+    [t].concat(legs).forEach(function(leg){
+      if(requested.has(leg.symbol))return;
+      requested.add(leg.symbol);quotePositions.push({s:leg.symbol,cur:leg.cur||symCur(leg.symbol,"USD"),tp:leg.type||"stock"});
+    });
+  });
   var optionRequests=optionQuoteRequests(pf.options,now,silent,att);
   if(!quotePositions.length&&!optionRequests.length){
     var hasCash=pf.cathay.length>0||Object.values(pf.accounts.balances).some(function(b){return b.net!==null});
@@ -1897,8 +1908,53 @@ function reuseTradeNote(){
   field.dispatchEvent(new Event("input",{bubbles:true}));
 }
 function tradeNoteHtml(t){
-  var note=tradeNote(t);
-  return note&&!S.hide?'<div class="trade-note"><b>備註</b> '+esc(note)+'</div>':"";
+  if(!t||S.hide)return "";
+  var note=tradeNote(t),h=note?'<div class="trade-note"><b>備註</b> '+esc(note)+'</div>':"";
+  var legs=rotationLegs(t);if(!legs.length)return h;
+  var buy=t.action!=="sell",time=tsOf(t);
+  function comparison(leg,label){
+    var symbol=leg.symbol,cur=leg.cur||symCur(symbol,"USD"),price=Number(leg.price),q=S.pr[symbol];
+    var text=label+' '+esc(symbol)+'　'+holdingPrice(price,cur),pct=null;
+    var at=q&&(q.qt?q.qt*1000:q.at);
+    if(q&&q.p>0&&(!at||at>=time)){
+      pct=(q.p/price-1)*100;
+      var delta=q.p-price;
+      text+=' → '+holdingPrice(q.p,cur)+' · 每股 '+(delta>=0?'+':'−')+holdingPrice(Math.abs(delta),cur)+'（'+(pct>=0?'+':'')+fm(pct)+'%）';
+      if(at)text+=' · '+localDate(new Date(at));
+    }else text+=' · 待報價';
+    return {text:text,pct:pct};
+  }
+  var main=comparison(t,buy?'換入':'換出');
+  h+='<div class="rotation-report"><b>換倉比較</b><div>'+main.text+'</div>';
+  legs.forEach(function(leg){
+    var other=comparison(leg,buy?'換出':'換入');
+    h+='<div>'+other.text+'</div>';
+    if(main.pct!=null&&other.pct!=null){
+      var gap=(buy?1:-1)*(main.pct-other.pct);
+      h+='<div>換入相對換出 '+(gap>=0?'+':'')+fm(gap)+' 個百分點</div>';
+    }
+  });
+  return h+'</div>';
+}
+function rotationLegs(t){
+  if(!t||!Array.isArray(t.rotation))return [];
+  return t.rotation.filter(function(l){return l&&snapshotSymbol(l.symbol)&&Number.isFinite(l.price)&&l.price>0});
+}
+function changeRotation(index){
+  readF();if(!F.rotation)F.rotation=[];
+  if(index<0)F.rotation.push({symbol:"",price:""});else F.rotation.splice(index,1);
+  render();
+}
+function rotationFields(){
+  var rows=F.rotation||[],side=F.action==="sell"?"換入":"換出";
+  var h='<section class="rotation-form">';
+  if(rows.length)h+='<b>換倉比較</b><p class="opt-note">每股價格填交易當時的原幣價格。日後可比對兩邊的價格漲跌，未計手續費、股息及匯率。</p>';
+  rows.forEach(function(r,i){
+    h+='<div class="rotation-leg"><div class="trade-grid"><label>'+side+'股票代號<input class="inp" autocapitalize="characters" placeholder="例如 GOOGL" value="'+esc(r.symbol)+'" oninput="F.rotation['+i+'].symbol=this.value"></label>';
+    h+='<label>當時每股價格<input class="inp" type="number" step="any" inputmode="decimal" value="'+esc(r.price)+'" oninput="F.rotation['+i+'].price=this.value"></label></div>';
+    h+='<button type="button" class="fchip" onclick="changeRotation('+i+')">移除這檔</button></div>';
+  });
+  return h+'<button type="button" class="fchip" onclick="changeRotation(-1)">'+(rows.length?'＋ 再加一檔':'＋ 換倉比較')+'</button></section>';
 }
 function optionInput(name,label,type,value,attrs){
   return '<label>'+label+'<input class="inp" name="'+name+'" id="opt_'+name+'" type="'+type+'" value="'+esc(value)+'" '+(attrs||"")+'></label>';
@@ -2068,6 +2124,7 @@ function optionClosedDetail(c){
 function initF(t){
   if(t){F={marginPct:marginPercent(t)||100,type:t.type||"stock",symbol:t.symbol||"",action:t.action||"buy",price:t.price||"",qty:t.qty||"",date:t.date||localDate(),tm:t.tm||"",cur:t.cur||"USD",id:t.id,note:tradeNote(t),lots:(t.lots&&t.lots.slice)?t.lots.slice():[],
     fd:(t.fd==="margin")?"margin":"cash",fr:savedFeeEstimate(t)||+t.fr||0,fee:trFee(t),feeMode:savedFeeEstimate(t)?"annual":"amount"};
+    F.rotation=rotationLegs(t).map(function(l){return {symbol:l.symbol,price:l.price}});
     F.broker=brokerOf(t);F.feeActual=!!t.feeActual;
     if(t.feeModel===IBKR_TIERED)F.feeMode="tiered";
     else if(!savedFeeEstimate(t)&&+t.fr>0)F.feeMode="stored-rate";
@@ -2165,6 +2222,16 @@ function submitF(){readF();
   var t={id:F.id||uid(),type:F.type,symbol:sym,action:F.action,price:+F.price,qty:+F.qty,date:F.date,tm:F.tm||"",cur:cur};
   if(t.type!=="crypto")t.broker=F.broker==="CATHAY"?"CATHAY":"IBKR";
   var note=tradeNote(F);if(note)t.note=note;
+  if(F.rotation&&F.rotation.length){
+    var legs=F.rotation.map(function(l){return {symbol:l.symbol.trim().toUpperCase(),price:Number(l.price)}});
+    if(legs.some(function(l){return !snapshotSymbol(l.symbol)||!Number.isFinite(l.price)||l.price<=0})){
+      alert("請填寫每檔換倉股票的代號與正數價格，或移除空白欄位。");return;
+    }
+    if(new Set([sym].concat(legs.map(function(l){return l.symbol}))).size!==legs.length+1){
+      alert("換倉比較請使用不同的股票代號。");return;
+    }
+    t.rotation=legs;
+  }
   /* Rate and fee fields are optional on historical trades. */
   var fr=+F.fr||0;if(fr<0)fr=0;
   var fee=+F.fee||0;if(fee<0)fee=0;
@@ -2759,7 +2826,7 @@ function tradeResults(){
     var tFiltered=S.tr.filter(function(t){
       if(tFrom&&(!t.date||t.date<tFrom)||tTo&&t.date>tTo)return false;
       if(S.trF.s!=="all"&&t.symbol!==S.trF.s)return false;
-      return !query||symbolLabel(t.symbol).toUpperCase().includes(query)||(!S.hide&&tradeNote(t).toUpperCase().includes(query));
+      return !query||symbolLabel(t.symbol).toUpperCase().includes(query)||(!S.hide&&(tradeNote(t).toUpperCase().includes(query)||rotationLegs(t).some(function(l){return l.symbol.includes(query)})));
     });
     h+='<div class="section-label">交易紀錄 ('+tFiltered.length+'/'+S.tr.length+')</div>';
     if(!tFiltered.length)h+='<div style="text-align:center;color:var(--muted);padding:24px 0;font-size:13px">目前條件找不到交易</div>';
@@ -3440,7 +3507,7 @@ function render(passive){try{
     }
     h+='<div class="trade-grid"><label>日期<input class="inp" id="f_d" type="date" value="'+F.date+'" onchange="updTot()"></label><label>時間<input class="inp" id="f_t" type="time" value="'+(F.tm||"")+'" onchange="updTot()"></label></div>';
     h+='<div id="lotsBox">'+buildLotsHtml()+'</div>';
-    h+=tradeNoteField(F);
+    h+=tradeNoteField(F)+rotationFields();
     var ok=F.symbol&&F.price&&F.qty&&+F.price>0&&+F.qty>0;
     h+='<div style="display:flex;gap:10px;margin-top:10px"><button class="bs" onclick="S.ed=null;initF();set({v:\'home\'})">取消</button><button class="bp" id="sbtn" onclick="submitF()" '+(ok?"":"disabled")+'>'+(S.ed?"更新":"儲存")+'</button></div>';
     h+='</div></div></div>';h+=nav("form");fin(h);return}

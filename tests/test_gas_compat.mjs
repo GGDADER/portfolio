@@ -78,7 +78,7 @@ const actual={...sellCall,id:estimated.id,fee:0,u:6};
 post([actual]);
 post([estimated]);
 assert.deepEqual(JSON.parse(read().trades).find(t=>t.id===actual.id),actual);
-const notedStock={...estimatedStock,note:"換倉 TEST → DEMO",u:8};
+const notedStock={...estimatedStock,note:"換倉 TEST → DEMO",rotation:[{symbol:"TEST",price:50}],u:8};
 const notedCall={...actual,note:"回補一口",u:8};
 post([notedStock,notedCall]);
 post([estimatedStock,actual]);
