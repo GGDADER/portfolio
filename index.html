@@ -278,7 +278,7 @@ html,body{font-family:-apple-system,'SF Pro Display','Noto Sans TC',system-ui,sa
 /* ============================================================
    ===============  設定區（要改參數改這裡）  ==================
    ============================================================ */
-var APP_VER="v10.16";       /* 本檔版本，改動時請一併更新 */
+var APP_VER="v10.16.1";       /* 本檔版本，改動時請一併更新 */
 var GAS_VER="v13";         /* 需搭配的 Apps Script 版本（?action=ping 可驗證）*/
 
 /* 網路逾時與輪詢間隔（毫秒）。任何一次「更新報價」都不會超過 REFRESH_TIMEOUT_MS，
@@ -1850,6 +1850,10 @@ function getChartData(range,cf,ct){
     picked.push({d:s.d,v:v,mv:s.mv,eq:s.eq,db:s.db,pnl:s.pnl,twr:s.twr,ci:s.ci})
   }
   var now=new Date(),from;
+  if(range==="YTD"&&view==="pnl"){
+    var year=now.getFullYear(),start=year+"-01-01",close=(year-1)+"-12-31",today=localDate(now);
+    return picked.filter(function(h){return (h.d===close&&Number.isFinite(h.v))||(h.d>=start&&h.d<=today)});
+  }
   if(range==="custom"&&cf){from=new Date(cf);var to=ct?new Date(ct):now;return picked.filter(function(h){var d=new Date(h.d);return d>=from&&d<=to})}
   if(range==="7D"){from=new Date(now);from.setDate(from.getDate()-7)}
   else if(range==="MTD"){from=new Date(now.getFullYear(),now.getMonth(),1)}
@@ -3137,7 +3141,7 @@ function renderChart(data,w,ht){
     isUp=chg>=0;col=isUp?"#00FF88":"#FF5252";
   } else {
     chg=last-first;
-    chgP=Math.abs(first)>0.001?((last-first)/Math.abs(first)*100):0;
+    if(view==="mv")chgP=Math.abs(first)>0.001?(chg/Math.abs(first)*100):0;
     isUp=chg>=0;col=isUp?"#00FF88":"#FF5252";
   }
   var fill=path+"L"+pts[pts.length-1].x.toFixed(1)+","+(pt+ch)+"L"+pts[0].x.toFixed(1)+","+(pt+ch)+"Z";
@@ -3176,15 +3180,20 @@ function renderChart(data,w,ht){
       +'<div style="text-align:right"><div class="perf-chg-label">最新</div>'
       +'<div style="font-size:15px;font-weight:700">'+fm(data[data.length-1].twr)+'</div></div></div>';
   } else {
-    var label=view==="mv"?"期間變化":"淨損益變化";
-    var mainStr=(isUp?"+":"")+D+dfm(chg);
-    var pctStr=(isUp?"+":"")+fm(chgP)+"%";
+    var pnlView=view==="pnl",label=pnlView?"期間淨損益變化":"期間變化";
+    var mainStr=(isUp?"+":"−")+D+dfm(Math.abs(chg));
+    var detail=pnlView?"":'<div class="perf-chg-pct" style="color:'+col+'">'+H((isUp?"+":"")+fm(chgP)+"%")+'</div>';
     headerHtml='<div class="perf-header">'
       +'<div><div class="perf-chg-label">'+label+'</div>'
       +'<div class="perf-chg-val" style="color:'+col+'">'+H(mainStr)+'</div>'
-      +'<div class="perf-chg-pct" style="color:'+col+'">'+H(pctStr)+'</div></div>'
-      +'<div style="text-align:right"><div class="perf-chg-label">最新</div>'
+      +detail+'</div>'
+      +'<div style="text-align:right"><div class="perf-chg-label">'+(pnlView?"最新累積淨損益":"最新")+'</div>'
       +'<div style="font-size:15px;font-weight:700">'+H(D+dfm(last))+'</div></div></div>';
+    if(pnlView){
+      var startDate=data[0].d,endDate=data[data.length-1].d;
+      var partial=S.chartRange==="YTD"&&startDate>new Date().getFullYear()+"-01-01";
+      headerHtml+='<div class="opt-note">'+(partial?"缺少年初紀錄，僅比較 ":"比較期間 ")+esc(startDate)+' 至 '+esc(endDate)+'</div>';
+    }
   }
   return headerHtml+'<div class="chart-wrap" id="chartWrap">'+s+'<div class="chart-tip" id="chartTip"><div class="td" id="chartTipDate"></div><div class="tv" id="chartTipVal"></div><div class="ts" id="chartTipSub"></div></div></div>'+note;
 }

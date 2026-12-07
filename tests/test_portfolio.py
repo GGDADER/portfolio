@@ -80,6 +80,40 @@ class PortfolioTests(unittest.TestCase):
         p.get_by_label("IBKR 目前現金餘額").fill(str(amount))
         p.get_by_role("button", name="儲存", exact=True).click()
 
+    def test_period_pnl_compares_amounts_and_identifies_ytd_baseline(self):
+        p = self.page
+        p.wait_for_function("S.synced && !S.syncing && !S.pBusy && !S._syT")
+        def history(points):
+            p.evaluate("""points => {
+                sv(HK, points.map(([d,pnl]) => ({d,u:1000+pnl,ci_u:1000})));
+                S.cur='USD'; render();
+            }""", points)
+
+        history([["2026-02-05", 120], ["2026-11-20", 150], ["2026-12-01", 999]])
+        card = p.locator(".perf-card")
+        card.get_by_role("button", name="淨損益", exact=True).click()
+        card.get_by_role("button", name="YTD", exact=True).click()
+        expect(card.locator(".perf-chg-val")).to_have_text("+$30.00")
+        expect(card).to_contain_text("最新累積淨損益")
+        expect(card).to_contain_text("$150.00")
+        expect(card).to_contain_text("缺少年初紀錄，僅比較 2026-02-05 至 2026-11-20")
+        expect(card.locator(".perf-header")).not_to_contain_text("%")
+        self.assertTrue(card.evaluate("el => el.scrollWidth <= el.clientWidth"))
+
+        history([["2025-12-31", -50], ["2026-01-02", -35], ["2026-11-20", -70]])
+        expect(card.locator(".perf-chg-val")).to_have_text("−$20.00")
+        expect(card).to_contain_text("比較期間 2025-12-31 至 2026-11-20")
+        expect(card.locator(".perf-header")).not_to_contain_text("%")
+        history([["2026-01-01", 0], ["2026-11-20", 10]])
+        expect(card.locator(".perf-chg-val")).to_have_text("+$10.00")
+        expect(card.locator(".perf-header")).not_to_contain_text("%")
+        card.get_by_role("button", name="投資組合淨值").click()
+        expect(card.locator(".perf-chg-pct")).to_have_text("+1.00%")
+        history([["2026-11-20", 50]])
+        card.get_by_role("button", name="淨損益", exact=True).click()
+        expect(card).to_contain_text("需要至少 2 天數據")
+        expect(card.locator(".perf-header")).to_have_count(0)
+
     def test_simple_wallet_margin_purchase_sale_and_correction(self):
         p = self.page
         self.empty_custom_book()
