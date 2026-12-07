@@ -278,7 +278,7 @@ html,body{font-family:-apple-system,'SF Pro Display','Noto Sans TC',system-ui,sa
 /* ============================================================
    ===============  設定區（要改參數改這裡）  ==================
    ============================================================ */
-var APP_VER="v10.16.2";       /* 本檔版本，改動時請一併更新 */
+var APP_VER="v10.17";       /* 本檔版本，改動時請一併更新 */
 var GAS_VER="v13";         /* 需搭配的 Apps Script 版本（?action=ping 可驗證）*/
 
 /* 網路逾時與輪詢間隔（毫秒）。任何一次「更新報價」都不會超過 REFRESH_TIMEOUT_MS，
@@ -616,6 +616,7 @@ function applyMerged(M){
   if(!sv(PK,nextPrices))throw gasErr("data","資金與報價儲存失敗，請檢查裝置空間");S.pr=nextPrices;
   if(M.hist&&M.hist.length)sv(HK,M.hist);
   repairPerformanceHistory();
+  archiveYearCloses(ld(HK,[]));
   backupToday();
   return{add:add,upd:upd,rem:rem,n:nt.length}}
 /* Every Apps Script call made by sync and by the connection test goes through gasFetch, so
@@ -866,6 +867,11 @@ function accountEntries(prices){return Object.fromEntries(Object.entries(prices|
 function validAccountEntry(e,key){
   if(!e||!Number.isFinite(e.at)||e.at<=0)return false;
   if(e.voided===true)return true;
+  if(e.kind==="yearClose"||e.kind==="yearCapital"){
+    if(!Number.isInteger(e.year)||e.year<1900||e.year>9999||key!==yearKey(e.kind,e.year))return false;
+    if(e.kind==="yearClose")return Number.isFinite(e.amount);
+    return (e.amount===null||Number.isFinite(e.amount))&&(e.flow===null||Number.isFinite(e.flow));
+  }
   if(!validTradeDay(e.date)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(e.tm))return false;
   if(e.recordedAt!=null&&!Number.isFinite(e.recordedAt))return false;
   if(e.seen!=null&&(!Array.isArray(e.seen)||!e.seen.every(validTradeId)))return false;
@@ -885,7 +891,7 @@ function validAccountEntry(e,key){
 }
 function snapshotSymbol(s){return typeof s==="string"&&/^[A-Z0-9][A-Z0-9.-]{0,19}$/.test(s)&&validSymbol(s)}
 function accountEvents(prices){
-  return Object.entries(accountEntries(prices)).filter(function(pair){return validAccountEntry(pair[1],pair[0])&&!pair[1].voided})
+  return Object.entries(accountEntries(prices)).filter(function(pair){return validAccountEntry(pair[1],pair[0])&&!pair[1].voided&&pair[1].kind!=="yearCapital"&&pair[1].kind!=="yearClose"})
     .map(function(pair){return Object.assign({},pair[1],{key:pair[0]})});
 }
 /* Preserve the original trade order within each minute. A balance entered just
@@ -1073,6 +1079,7 @@ function refreshCathayValue(){
   var out=document.getElementById("ct_value");if(out)out.innerHTML=cathayDraftValue(S.assetDraft);
 }
 function assetForm(){
+  if(S.assetDraft.kind==="yearCapital")return annualForm(S.assetDraft);
   var d=S.assetDraft,ct=d.kind==="cathay",cash=d.kind==="wallet",h=formHead(cash?"修改現金餘額":ct?(d.editing?"修改國泰持股":"新增國泰持股"):"調整融資比例");
   if(cash){
     h+='<label>幣別<select id="wallet_cur" class="inp" onchange="setAssetCurrency(this.value)">'+walletCurrencies().map(function(c){return '<option'+(d.cur===c?' selected':'')+'>'+c+'</option>'}).join("")+'</select></label>';
@@ -1098,6 +1105,7 @@ function removeCathay(){
 }
 function saveAssetForm(){
   var d=S.assetDraft;if(!d)return;
+  if(d.kind==="yearCapital"){saveAnnualCapital(d);return}
   var e=Object.assign(assetStamp(),{kind:d.kind,cur:d.cur}),key="@account:"+uid(),next=Object.assign({},S.pr);
   if(d.kind==="wallet"){
     var raw=String(d.amount).trim().replace(/,/g,"").replace(/^−/,"-");
@@ -1733,8 +1741,12 @@ function snapHistory(quiet){
   });
   var rate=S.rate||32.5,entry={d:today,u:mvU,t:mvT,r:rate,ci_u:ciU,ci_t:ciT,ci:ciU+ciT/rate,db_u:dbU,db_t:dbT,cash_u:cashU,cash_t:cashT,ext_u:heldU-mvU,ext_t:heldT-mvT,pnlBasis:"trades"};
   if(pf.holdings.some(function(p){return !isHidden(p.s)&&p.cathay&&p.cathay.price==null}))entry.valuationPending=true;
+  if(pf.holdings.some(function(p){return isHidden(p.s)||(p.cathay&&p.cathay.estimated)})||
+     pf.op.some(function(p){return !(gp(p.s)>0)})||
+     Array.from(pf.options.groups.values()).some(function(g){return g.qty&&!g.quote}))entry.annualPartial=true;
   var found=false;for(var i=0;i<hist.length;i++){if(hist[i].d===today){hist[i]=entry;found=true;break}}
   if(!found)hist.push(entry);
+  archiveYearCloses(hist);
   if(hist.length>365)hist=hist.slice(hist.length-365);
   sv(HK,hist);if(!quiet)render(true);
 }
@@ -1810,20 +1822,21 @@ function repairPerformanceHistory(){
   if(legacy.some(function(h){return h.d===today}))snapHistory(true);
 }
 
-function buildChartSeries(hist){
+function buildChartSeries(hist,currency){
   if(!hist||!hist.length)return[];
+  currency=currency||S.cur;
   var Hs=hist.slice().sort(function(a,b){return a.d<b.d?-1:1}),out=[];
   for(var i=0;i<Hs.length;i++){
     var h=Hs[i],r=h.r||S.rate||32.5,mv,ci,db;
-    if(S.cur==="TWD"){mv=(h.u||0)*r+(h.t||0);ci=(h.ci_u||0)*r+(h.ci_t||0);db=(h.db_u||0)*r+(h.db_t||0)}
+    if(currency==="TWD"){mv=(h.u||0)*r+(h.t||0);ci=(h.ci_u||0)*r+(h.ci_t||0);db=(h.db_u||0)*r+(h.db_t||0)}
     else{mv=(h.u||0)+(h.t||0)/r;ci=(h.ci_u||0)+(h.ci_t||0)/r;db=(h.db_u||0)+(h.db_t||0)/r}
     /* eq = 淨值 = 市值 - 融資餘額. Snapshots written before v8 carry no db_* fields and
        so default to 0, meaning every historical point keeps its original value exactly.
        net = the cash you actually put in (basis minus what was borrowed). */
-    var cash=S.cur==="TWD"?(h.cash_u||0)*r+(h.cash_t||0):(h.cash_u||0)+(h.cash_t||0)/r;
-    var external=S.cur==="TWD"?(h.ext_u||0)*r+(h.ext_t||0):(h.ext_u||0)+(h.ext_t||0)/r;
+    var cash=currency==="TWD"?(h.cash_u||0)*r+(h.cash_t||0):(h.cash_u||0)+(h.cash_t||0)/r;
+    var external=currency==="TWD"?(h.ext_u||0)*r+(h.ext_t||0):(h.ext_u||0)+(h.ext_t||0)/r;
     var eq=h.valuationPending?null:mv+external+cash-db,pnl=mv-ci;
-    if(h.pnlBasis==="daily")pnl=S.cur==="TWD"?h.pnl_u*r+h.pnl_t:h.pnl_u+h.pnl_t/r;
+    if(h.pnlBasis==="daily")pnl=currency==="TWD"?h.pnl_u*r+h.pnl_t:h.pnl_u+h.pnl_t/r;
     if(h.pnlBasis==="incomplete")pnl=null;
     out.push({d:h.d,mv:mv,db:db,eq:eq,ci:ci,net:eq!=null&&pnl!=null?eq-pnl:null,pnl:pnl})
   }
@@ -1837,6 +1850,91 @@ function buildChartSeries(hist){
     idx=idx*r2;out[i].twr=idx;
   }
   return out;
+}
+
+function yearKey(kind,year){return "@account:"+kind+"-"+year}
+function yearRecord(kind,year){
+  var key=yearKey(kind,year),e=S.pr[key];
+  return e&&e.kind===kind&&!e.voided&&validAccountEntry(e,key)?e:null;
+}
+function annualEquity(h){
+  if(!h||h.annualPartial||h.valuationPending||!(h.r>0)||
+    !["u","t","r","ext_u","ext_t","cash_u","cash_t","db_u","db_t"].every(function(k){return Number.isFinite(h[k])}))return null;
+  var value=buildChartSeries([h],"USD")[0].eq;
+  return Number.isFinite(value)?value:null;
+}
+function archiveYearCloses(hist){
+  var today=localDate(),next=null;
+  hist.forEach(function(h){
+    if(!h||typeof h.d!=="string"||!h.d.endsWith("-12-31")||h.d>=today||!validTradeDay(h.d))return;
+    var year=Number(h.d.slice(0,4)),key=yearKey("yearClose",year);
+    if(yearRecord("yearClose",year))return;
+    var amount=annualEquity(h);if(amount===null)return;
+    if(!next)next=Object.assign({},S.pr);
+    next[key]={kind:"yearClose",year:year,amount:amount,at:Date.now()};
+  });
+  if(next&&saveAccountPrices(next))scheduleSync();
+}
+function annualClosingPoint(year){
+  var close=yearRecord("yearClose",year);
+  if(close)return {date:year+"-12-31",value:close.amount};
+  var latest=null,today=localDate();
+  ld(HK,[]).forEach(function(h){
+    if(h&&typeof h.d==="string"&&h.d.slice(0,4)===String(year)&&h.d<=today&&(!latest||h.d>latest.d))latest=h;
+  });
+  return latest?{date:latest.d,value:annualEquity(latest)}:null;
+}
+function annualCapitalLine(){
+  var year=new Date().getFullYear(),manual=yearRecord("yearCapital",year),prior=yearRecord("yearClose",year-1);
+  var amount=manual&&manual.amount!=null?manual.amount:prior&&prior.amount;
+  return '<div class="asset-line"><div><small>'+year+' 年初起始本金</small><strong>'+(amount==null?'尚未設定':assetMoney(amount,"USD"))+'</strong></div><button type="button" class="asset-link" onclick="openAnnualCapital()">年度結算</button></div>';
+}
+function openAnnualCapital(year){
+  archiveYearCloses(ld(HK,[]));
+  year=Number(year)||new Date().getFullYear();
+  var saved=yearRecord("yearCapital",year);
+  S.assetDraft={kind:"yearCapital",year:year,back:"home",stamp:saved?saved.at:0,
+    amount:saved&&saved.amount!=null?String(saved.amount):"",flow:saved&&saved.flow!=null?String(saved.flow):""};
+  set({v:"assetForm"});
+}
+function annualResult(d){
+  var prior=yearRecord("yearClose",d.year-1),opening=d.amount===""?(prior&&prior.amount):Number(d.amount);
+  var finalPoint=annualClosingPoint(d.year);
+  var h=sr("年初起始本金",opening==null?"待填寫":assetMoney(opening,"USD"));
+  if(!finalPoint)return h+'<p class="opt-note">這個年度尚無期末淨值紀錄。</p>';
+  h+=sr(finalPoint.date+" 合計淨值",finalPoint.value==null?"待完整估值":assetMoney(finalPoint.value,"USD"));
+  if(opening==null||finalPoint.value==null||d.flow==="")return h+'<p class="opt-note">備齊年初本金、期末淨值及同期淨入金後即可結算。</p>';
+  var basis=opening+Number(d.flow),profit=finalPoint.value-basis,rate=basis>0?profit/basis*100:null;
+  return h+sr("本年損益",assetMoney(profit,"USD"))+sr("估算報酬率",Number.isFinite(rate)?H(fm(rate)+"%"):"本金須大於零");
+}
+function annualForm(d){
+  var nowYear=new Date().getFullYear(),years=new Set([d.year,nowYear-1,nowYear,nowYear+1]);
+  Object.values(accountEntries(S.pr)).forEach(function(e){
+    if(e.kind==="yearCapital")years.add(e.year);
+    if(e.kind==="yearClose"){years.add(e.year);years.add(e.year+1)}
+  });
+  var prior=yearRecord("yearClose",d.year-1),h=formHead("年初本金與年度結算");
+  h+='<label>結算年度<select class="inp" onchange="if(!S.assetDraft.dirty||confirm(\'放棄未儲存的修改並切換年度？\'))openAnnualCapital(this.value);else this.value=S.assetDraft.year">'+Array.from(years).filter(Number.isInteger).sort(function(a,b){return b-a}).map(function(y){return '<option'+(y===d.year?' selected':'')+'>'+y+'</option>'}).join("")+'</select></label>';
+  h+='<label>年初起始本金（USD）<input class="inp" type="number" step="any" value="'+esc(d.amount)+'" placeholder="'+(prior?esc(prior.amount):'填入兩家券商的合計淨值')+'" oninput="updateAnnualField(\'amount\',this.value)"></label>';
+  h+='<p class="opt-note">'+(prior?'留白會自動帶入 '+(d.year-1)+'-12-31 的帳本淨值 '+assetMoney(prior.amount,"USD")+'。手填金額優先。':'尚無前一年 12 月 31 日的完整估值，可依對帳單手填。')+'</p>';
+  h+='<label>本年累計淨入金（USD）<input class="inp" type="number" step="any" value="'+esc(d.flow)+'" placeholder="尚未核對可留白" oninput="updateAnnualField(\'flow\',this.value)"></label>';
+  h+='<p class="opt-note">填至下方淨值日期的外部入金減出金，沒有就填 0。兩家券商互轉免計。</p>';
+  h+='<section aria-label="年度結算明細" id="annualResult">'+annualResult(d)+'</section><p class="opt-note">本年損益＝期末淨值 − 年初本金 − 淨入金。估算報酬率以年初本金加淨入金為分母。</p>';
+  return h+'<button type="submit" class="bp">儲存</button></form></div></div>';
+}
+function updateAnnualField(field,value){
+  S.assetDraft[field]=value;S.assetDraft.dirty=true;
+  document.getElementById("annualResult").innerHTML=annualResult(S.assetDraft);
+}
+function saveAnnualCapital(d){
+  var key=yearKey("yearCapital",d.year),saved=yearRecord("yearCapital",d.year);
+  if((saved?saved.at:0)!==d.stamp){alert("其他裝置已修改這一年的紀錄，請重新開啟核對。");return}
+  var entry={kind:"yearCapital",year:d.year,amount:d.amount===""?null:Number(d.amount),
+    flow:d.flow===""?null:Number(d.flow),at:Math.max(Date.now(),d.stamp+1)};
+  if(!validAccountEntry(entry,key)){alert("請核對本金與淨入金金額。");return}
+  var next=Object.assign({},S.pr);next[key]=entry;
+  if(!saveAccountPrices(next))return;
+  closeAssetForm();scheduleSync();toast(d.year+" 年度紀錄已儲存");
 }
 
 function getChartData(range,cf,ct){
@@ -3581,6 +3679,7 @@ function render(passive){try{
   if(S.v==="home"){
     if(!S.tr.length&&!pf.accounts.events.length){
       h+=manualHoldings(pf);
+      h+='<section class="card manual-assets">'+annualCapitalLine()+'</section>';
       h+='<div style="text-align:center;padding:80px 20px"><div style="font-size:54px;margin-bottom:16px">📊</div><div style="font-weight:700;font-size:22px;margin-bottom:8px;letter-spacing:-0.4px">開始追蹤投資</div><div style="color:var(--muted);font-size:13px;margin-bottom:24px">支援美股、台股、日股及 IBKR 美股期權</div></div>';
     } else {
       /* ----- Aggregates ----- */
@@ -3676,6 +3775,7 @@ function render(passive){try{
       if(S.chartView==="mv")hint="淨值包含顯示中的持倉、國泰市值與帳戶淨現金。負現金已反映借款。";
       else hint="淨損益含兩家券商有成交紀錄的已實現與未實現損益，以及手續費。單獨手填的國泰股數只計入持倉與估值。";
       h+='<div style="margin-top:10px;font-size:10px;color:var(--dim);line-height:1.55;letter-spacing:0.2px">💡 '+hint+'</div>';
+      if(cv==="pnl"&&S.chartRange==="YTD")h+=annualCapitalLine();
       h+='</div>';
 
       /* === HOLDINGS === */
@@ -3833,6 +3933,7 @@ function sr(l,v,c){return'<div class="sr"><span style="font-size:13px;color:var(
 function timeAgo(d){var m=Math.round((Date.now()-d.getTime())/60000);return m<1?"剛剛":m<60?m+"分鐘前":Math.floor(m/60)+"小時前"}
 
 repairPerformanceHistory();
+archiveYearCloses(ld(HK,[]));
 render();
 fitViewport();
 window.addEventListener("resize",fitViewport);

@@ -142,6 +142,64 @@ class PortfolioTests(unittest.TestCase):
         expect(card).to_contain_text("估算本金須大於零")
         expect(summary).to_have_count(0)
 
+    def test_annual_opening_rollover_manual_override_and_cash_flows(self):
+        p = self.page
+        p.wait_for_function("S.synced && !S.syncing && !S.pBusy && !S._syT")
+        p.evaluate("""() => {
+            const base={u:700,t:3200,r:32,ext_u:200,ext_t:0,db_u:50,db_t:0,cash_u:50,cash_t:0,pnlBasis:'trades'};
+            applyMerged({tr:S.tr,pr:S.pr,hist:[{...base,d:'2025-12-31'},
+                {...base,d:'2026-11-19',u:1100},{...base,d:'2026-12-31',u:2000}]});
+            S.cur='TWD'; S.chartRange='YTD'; setChartView('pnl');
+        }""")
+        button = p.get_by_role("button", name="年度結算", exact=True)
+        button.click()
+        opening = p.get_by_label("年初起始本金（USD）")
+        flow = p.get_by_label("本年累計淨入金（USD）")
+        result = p.get_by_role("region", name="年度結算明細")
+        year = p.get_by_label("結算年度")
+        expect(result).to_contain_text("US$1,000.00")
+        expect(result).to_contain_text("2026-11-19 合計淨值")
+        expect(result).not_to_contain_text("本年損益")
+        flow.fill("200")
+        expect(result).to_contain_text("本年損益US$200.00")
+        expect(result).to_contain_text("16.67%")
+        opening.fill("1200")
+        flow.fill("-100")
+        expect(result).to_contain_text("本年損益US$300.00")
+        p.get_by_role("button", name="儲存", exact=True).click()
+        button.click()
+        expect(opening).to_have_value("1200")
+        year.select_option("2027")
+        expect(opening).to_have_value("")
+        expect(result).to_contain_text("待填寫")
+        expect(flow).to_have_value("")
+        year.select_option("2026")
+        expect(flow).to_have_value("-100")
+        self.assertTrue(result.evaluate("el => el.scrollWidth <= el.clientWidth"))
+        self.assertTrue(p.evaluate("""() => {
+            const b=parseImport(JSON.stringify(backupData()));
+            return b.accounts[yearKey('yearCapital',2026)].amount===1200 &&
+                b.accounts[yearKey('yearClose',2025)].amount===1000 &&
+                !accountEvents(S.pr).some(e=>e.kind==='yearCapital'||e.kind==='yearClose');
+        }"""))
+        p.wait_for_function("S.synced && !S.syncing && !S._syT")
+        p.reload()
+        p.wait_for_function("S.synced && !S.syncing && !S.pBusy && !S._syT")
+        p.evaluate("S.chartRange='YTD'; setChartView('pnl')")
+        button.click()
+        expect(opening).to_have_value("1200")
+        opening.fill("")
+        flow.fill("0")
+        p.get_by_role("button", name="儲存", exact=True).click()
+        self.assertIsNone(p.evaluate("yearRecord('yearCapital',2026).amount"))
+        self.assertEqual(p.evaluate("yearRecord('yearCapital',2026).flow"), 0)
+        p.evaluate("""const h=ld(HK,[]).filter(x=>x.d!=='2025-12-31' && x.d!==localDate());
+            h.push({d:localDate(),u:900,valuationPending:true});sv(HK,h)""")
+        button.click()
+        expect(result).to_contain_text("US$1,000.00")
+        expect(result).to_contain_text("待完整估值")
+        expect(result).not_to_contain_text("本年損益")
+
     def test_simple_wallet_margin_purchase_sale_and_correction(self):
         p = self.page
         self.empty_custom_book()

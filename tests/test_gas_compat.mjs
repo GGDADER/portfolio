@@ -134,6 +134,13 @@ post([],{}, {[positionKey]:soldOut});
 post([],{}, {[positionKey]:updated});
 assert.deepEqual(JSON.parse(read().prices)[positionKey],soldOut);
 // Options use the existing v13 chart batch, even in an options-only portfolio.
+const annualKey="@account:yearCapital-2027",closeKey="@account:yearClose-2026";
+const annual={kind:"yearCapital",year:2027,amount:1200,flow:null,at:220};
+const close={kind:"yearClose",year:2026,amount:1000,at:215};
+post([],{}, {[annualKey]:annual});
+post([],{}, {[closeKey]:close,[annualKey]:{...annual,at:218,amount:800}});
+assert.deepEqual(JSON.parse(read().prices)[annualKey],annual);
+assert.deepEqual(JSON.parse(read().prices)[closeKey],close);
 const ticker="TSLL261127C00010000", printTs=Date.parse("2026-11-23T20:59:41Z")/1000;
 server.UrlFetchApp={fetchAll:requests=>{
   assert.equal(requests.length,1);
