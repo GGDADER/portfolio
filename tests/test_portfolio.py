@@ -146,9 +146,30 @@ class PortfolioTests(unittest.TestCase):
         p = self.page
         p.wait_for_function("S.synced && !S.syncing && !S.pBusy && !S._syT")
         p.evaluate("""() => {
+            sv(HK,[{d:'2026-02-10',u:600,ci_u:400},{d:'2026-11-19',u:720,ci_u:420}]);
+            S.cur='USD'; S.chartRange='YTD'; setChartView('pnl');
+        }""")
+        card = p.locator(".perf-card")
+        expect(card).to_contain_text("2027 年初起始本金")
+        original_rate = card.locator("summary").inner_text()
+        card.get_by_role("button", name="年度結算").click()
+        expect(p.get_by_label("結算年度")).to_have_value("2027")
+        expect(p.get_by_label("結算年度").locator("option", has_text="2026")).to_have_count(0)
+        expect(p.locator("form")).to_contain_text("2026-12-31")
+        p.get_by_label("年初起始本金（USD）").fill("500")
+        p.get_by_role("button", name="儲存", exact=True).click()
+        expect(card).to_contain_text("US$500.00")
+        expect(card.locator("summary")).to_have_text(original_rate)
+        self.assertIsNone(p.evaluate("yearRecord('yearCapital',2026)"))
+        card.get_by_role("button", name="年度結算").click()
+        p.get_by_label("年初起始本金（USD）").fill("")
+        p.get_by_role("button", name="儲存", exact=True).click()
+        p.wait_for_function("S.synced && !S.syncing && !S._syT")
+        p.clock.set_fixed_time("2027-11-20T01:23:45+08:00")
+        p.evaluate("""() => {
             const base={u:700,t:3200,r:32,ext_u:200,ext_t:0,db_u:50,db_t:0,cash_u:50,cash_t:0,pnlBasis:'trades'};
-            applyMerged({tr:S.tr,pr:S.pr,hist:[{...base,d:'2025-12-31'},
-                {...base,d:'2026-11-19',u:1100},{...base,d:'2026-12-31',u:2000}]});
+            applyMerged({tr:S.tr,pr:S.pr,hist:[{...base,d:'2026-12-31'},
+                {...base,d:'2027-11-19',u:1100},{...base,d:'2027-12-31',u:2000}]});
             S.cur='TWD'; S.chartRange='YTD'; setChartView('pnl');
         }""")
         button = p.get_by_role("button", name="年度結算", exact=True)
@@ -158,7 +179,7 @@ class PortfolioTests(unittest.TestCase):
         result = p.get_by_role("region", name="年度結算明細")
         year = p.get_by_label("結算年度")
         expect(result).to_contain_text("US$1,000.00")
-        expect(result).to_contain_text("2026-11-19 合計淨值")
+        expect(result).to_contain_text("2027-11-19 合計淨值")
         expect(result).not_to_contain_text("本年損益")
         flow.fill("200")
         expect(result).to_contain_text("本年損益US$200.00")
@@ -169,17 +190,17 @@ class PortfolioTests(unittest.TestCase):
         p.get_by_role("button", name="儲存", exact=True).click()
         button.click()
         expect(opening).to_have_value("1200")
-        year.select_option("2027")
+        year.select_option("2028")
         expect(opening).to_have_value("")
         expect(result).to_contain_text("待填寫")
         expect(flow).to_have_value("")
-        year.select_option("2026")
+        year.select_option("2027")
         expect(flow).to_have_value("-100")
         self.assertTrue(result.evaluate("el => el.scrollWidth <= el.clientWidth"))
         self.assertTrue(p.evaluate("""() => {
             const b=parseImport(JSON.stringify(backupData()));
-            return b.accounts[yearKey('yearCapital',2026)].amount===1200 &&
-                b.accounts[yearKey('yearClose',2025)].amount===1000 &&
+            return b.accounts[yearKey('yearCapital',2027)].amount===1200 &&
+                b.accounts[yearKey('yearClose',2026)].amount===1000 &&
                 !accountEvents(S.pr).some(e=>e.kind==='yearCapital'||e.kind==='yearClose');
         }"""))
         p.wait_for_function("S.synced && !S.syncing && !S._syT")
@@ -191,9 +212,9 @@ class PortfolioTests(unittest.TestCase):
         opening.fill("")
         flow.fill("0")
         p.get_by_role("button", name="儲存", exact=True).click()
-        self.assertIsNone(p.evaluate("yearRecord('yearCapital',2026).amount"))
-        self.assertEqual(p.evaluate("yearRecord('yearCapital',2026).flow"), 0)
-        p.evaluate("""const h=ld(HK,[]).filter(x=>x.d!=='2025-12-31' && x.d!==localDate());
+        self.assertIsNone(p.evaluate("yearRecord('yearCapital',2027).amount"))
+        self.assertEqual(p.evaluate("yearRecord('yearCapital',2027).flow"), 0)
+        p.evaluate("""const h=ld(HK,[]).filter(x=>x.d!=='2026-12-31' && x.d!==localDate());
             h.push({d:localDate(),u:900,valuationPending:true});sv(HK,h)""")
         button.click()
         expect(result).to_contain_text("US$1,000.00")
@@ -300,6 +321,44 @@ class PortfolioTests(unittest.TestCase):
         p.get_by_role("button",name="移除這檔國泰持股").click()
         expect(p.locator(".ct-row")).to_have_count(0)
         self.assertEqual(p.evaluate("calc().op[0].q"), .5)
+
+    def test_cross_broker_reallocation_keeps_combined_shares_and_value(self):
+        self.empty_custom_book()
+        p = self.page
+        p.evaluate("""() => {
+            for(const [symbol,total,oldQty,newQty,price] of [
+                ['ONE',440,223,352,10],['TWO',374,374,274,20]]){
+                const id='buy'+symbol;
+                S.tr.push({id,symbol,type:'stock',action:'buy',cur:'USD',qty:total,price,date:'2026-01-01'});
+                S.pr[symbol]={p:price,at:10};
+                const split={kind:'split',symbol,cur:'USD',date:'2026-02-01',tm:'12:00',
+                             at:20,seen:[],lots:[{id,qty:oldQty}]};
+                S.pr[cathayKey(symbol)]={kind:'cathay',symbol,cur:'USD',date:'2026-11-19',tm:'12:00',
+                                          qty:newQty,at:30,split};
+            }
+            saveLocal();render();
+        }""")
+        before = p.evaluate("JSON.stringify(S.tr)")
+        def shares():
+            return p.evaluate("""() => calc().holdings.map(row=>[row.q,row.cathay.qty,row.value])""")
+        self.assertEqual(shares(), [[569,352,5690],[274,274,5480]])
+        for sym in ["ONE", "TWO"]:
+            p.locator(".ct-row").filter(has_text=sym).click()
+            p.get_by_label("依成交總股數分配", exact=False).check()
+            p.get_by_role("button", name="儲存", exact=True).click()
+        self.assertEqual(shares(), [[440,352,4400],[374,274,7480]])
+        self.assertEqual(p.evaluate("calc().op.map(x=>x.q)"), [88,100])
+        expect(p.locator(".alloc-row").filter(has_text="ONE")).to_contain_text("37.04%")
+        expect(p.locator(".alloc-row").filter(has_text="TWO")).to_contain_text("62.96%")
+        self.assertEqual(p.evaluate("JSON.stringify(S.tr)"), before)
+        self.assertTrue(p.evaluate("!!parseImport(JSON.stringify(backupData()))"))
+        p.locator(".ct-row").filter(has_text="TWO").click()
+        expect(p.get_by_label("依成交總股數分配", exact=False)).to_be_checked()
+        p.get_by_role("button", name="儲存", exact=True).click()
+        self.assertEqual(p.evaluate("S.pr[cathayKey('TWO')].moves.length"), 1)
+        p.evaluate("""S.tr.push({...S.tr[1],id:'sale',action:'sell',qty:90,date:localDate(),tm:'23:00'});
+            saveLocal();render()""")
+        self.assertEqual(p.evaluate("[calc().op[1].q,calc().cl[0].um,calc().holdings[1].q]"), [10,0,284])
 
     def test_simple_explicit_additional_cathay_and_margin_percentage(self):
         p = self.page

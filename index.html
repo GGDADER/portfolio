@@ -278,7 +278,7 @@ html,body{font-family:-apple-system,'SF Pro Display','Noto Sans TC',system-ui,sa
 /* ============================================================
    ===============  設定區（要改參數改這裡）  ==================
    ============================================================ */
-var APP_VER="v10.17";       /* 本檔版本，改動時請一併更新 */
+var APP_VER="v10.17.2";       /* 本檔版本，改動時請一併更新 */
 var GAS_VER="v13";         /* 需搭配的 Apps Script 版本（?action=ping 可驗證）*/
 
 /* 網路逾時與輪詢間隔（毫秒）。任何一次「更新報價」都不會超過 REFRESH_TIMEOUT_MS，
@@ -878,10 +878,11 @@ function validAccountEntry(e,key){
   if(e.kind==="cathay"){
     if(!snapshotSymbol(e.symbol)||key!==cathayKey(e.symbol)||!["USD","TWD","JPY"].includes(e.cur)||!Number.isFinite(e.qty)||e.qty<0||
       (e.price!=null&&(!Number.isFinite(e.price)||e.price<=0||!Number.isFinite(e.price*e.qty))))return false;
-    var s=e.split;
-    return !s||(s.kind==="split"&&s.symbol===e.symbol&&s.cur===e.cur&&validTradeDay(s.date)&&
+    function validSplit(s){return !!s&&s.kind==="split"&&s.symbol===e.symbol&&s.cur===e.cur&&validTradeDay(s.date)&&
       /^([01]\d|2[0-3]):[0-5]\d$/.test(s.tm)&&Number.isFinite(s.at)&&Array.isArray(s.seen)&&s.seen.every(validTradeId)&&
-      Array.isArray(s.lots)&&s.lots.every(function(l){return l&&validTradeId(l.id)&&Number.isFinite(l.qty)&&l.qty>0}));
+      Array.isArray(s.lots)&&s.lots.every(function(l){return l&&validTradeId(l.id)&&Number.isFinite(l.qty)&&l.qty>0})}
+    return (!e.split||validSplit(e.split))&&(!e.moves||(Array.isArray(e.moves)&&e.moves.every(function(s){
+      return validSplit(s)&&["IBKR","CATHAY"].includes(s.from)})));
   }
   if(e.kind==="funding")return ["USD","TWD","JPY"].includes(e.cur)&&validSymbol(e.symbol)&&Number.isFinite(e.ratio)&&e.ratio>=0&&e.ratio<=100;
   if(!["IBKR","CATHAY"].includes(e.broker)||!["USD","TWD","JPY"].includes(e.cur)||!Number.isFinite(e.amount))return false;
@@ -934,7 +935,7 @@ function ledgerTimeline(trades,events){
 function positionEvents(events){
   var out=[];events.forEach(function(e){
     if(e.kind==="repay"||e.kind==="funding")out.push(e);
-    else if(e.kind==="cathay"&&e.split)out.push(e.split);
+    else if(e.kind==="cathay"){if(e.split)out.push(e.split);if(e.moves)e.moves.forEach(function(m){out.push(m)})}
   });return out;
 }
 function cashLedger(trades,events,spot,options){
@@ -1035,7 +1036,7 @@ function cathayKey(symbol){return "@account:cathay-"+symbol}
 function openCathay(symbol){
   var p=symbol&&calc().cathay.find(function(row){return row.symbol===symbol}),record=symbol&&S.pr[cathayKey(symbol)];
   S.assetDraft={kind:"cathay",back:"home",editing:!!symbol,symbol:symbol||"",qty:p?p.qty:"",price:record&&record.price!=null?record.price:"",
-    costPrice:p?p.costPrice:null,showValue:false,
+    costPrice:p?p.costPrice:null,showValue:false,followLedger:!!(record&&record.followLedger),
     cur:p?p.cur:"USD",stamp:record?record.at:0,include:null,known:!!p&&!record};set({v:"assetForm"});
 }
 function openFunding(symbol){
@@ -1059,7 +1060,12 @@ function splitCandidates(d){
   });
 }
 function cathayHint(){
-  var d=S.assetDraft,lots=splitCandidates(d);if(!lots.length)return "";
+  var d=S.assetDraft;
+  if(d.editing||S.pr[cathayKey(d.symbol)]){
+    var pos=calc().ledgerBySymbol[d.symbol];
+    if((pos&&pos.q>QE)||d.followLedger)return '<label class="split-check"><input id="ct_follow" type="checkbox" '+(d.followLedger?'checked':'')+' onchange="S.assetDraft.followLedger=this.checked"><span>依成交總股數分配<small>帳本合計 '+H(fmQ((pos?pos.q:0)*cathayUnits(d))+' 股')+'。填國泰現有股數，剩餘股數歸 IBKR。</small></span></label>';
+  }
+  var lots=splitCandidates(d);if(!lots.length)return "";
   var units=lots.reduce(function(sum,b){return sum+b.r},0)*cathayUnits(d);
   var checked=d.include==null?lots.some(function(b){return !findTr(b.id).broker}):d.include;
   return '<label class="split-check"><input id="ct_include" type="checkbox" '+(checked?'checked':'')+' onchange="S.assetDraft.include=this.checked"><span>國泰股數已包含在原持倉<small>原持倉有 '+H(fmQ(units)+' 股')+' 可分出，同一股份只計一次。</small></span></label>';
@@ -1119,6 +1125,19 @@ function saveAssetForm(){
     key=cathayKey(d.symbol);var old=S.pr[key];
     if((d.editing&&(old&&old.at||0)!==d.stamp)||(!d.editing&&calc().cathay.some(function(p){return p.symbol===d.symbol}))){alert("這檔已有較新的持股資料。請返回總覽，點該檔後修改。");return}
     e.symbol=d.symbol;e.qty=Number(d.qty);if(d.price!=="")e.price=Number(d.price);delete e.seen;
+    if(old&&old.moves)e.moves=old.moves.slice();
+    if(d.followLedger){
+      var target=e.qty/cathayUnits(d),book=ledger?ledger.bs:[],assigned=book.reduce(function(n,b){return n+(b.broker==="CATHAY"?b.r:0)},0);
+      var delta=target-assigned,from=delta<0?"CATHAY":"IBKR";
+      var source=book.filter(function(b){return b.broker===from&&b.m===0}),available=source.reduce(function(n,b){return n+b.r},0);
+      if(Math.abs(delta)>available+QE){alert("可重新分配的現金持股不足。請核對成交股數；另外持有的國泰部位可取消勾選。");return}
+      if(Math.abs(delta)>QE){
+        var move=Object.assign(assetStamp(),{kind:"split",symbol:d.symbol,cur:d.cur,from:from,
+          lots:source.map(function(b){return {id:b.id,qty:b.r*Math.min(1,Math.abs(delta)/available)}})});
+        (e.moves||(e.moves=[])).push(move);
+      }
+      e.followLedger=true;
+    }
     if(old&&old.split)e.split=old.split;
     else{
       var box=document.getElementById("ct_include");
@@ -1281,10 +1300,14 @@ function spotBook(trades,events){
       if(t.kind==="split"){
         t.lots.forEach(function(a){
           var id=String(restoredId(a.id,deleted));
-          var b=P.bs.find(function(l){return String(l.id)===id&&l.broker==="IBKR"&&l.m===0});
+          var from=t.from||"IBKR",to=from==="IBKR"?"CATHAY":"IBKR";
+          var b=P.bs.find(function(l){return String(l.id)===id&&l.broker===from&&l.m===0});
           if(!b)return;
           var take=Math.min(b.r,a.qty);if(take<=0)return;
-          P.bs.push(Object.assign({},b,{r:take,broker:"CATHAY"}));b.r-=take;
+          var dest=P.bs.find(function(l){return String(l.id)===id&&l.broker===to});
+          if(dest){dest.m=dest.m*dest.r/(dest.r+take);dest.r+=take}
+          else P.bs.push(Object.assign({},b,{r:take,broker:to}));
+          b.r-=take;
         });
         P.bs=P.bs.filter(function(b){return b.r>QE});return;
       }
@@ -1334,9 +1357,10 @@ function calc(){
   });
   events.forEach(function(e){
     if(e.kind!=="cathay")return;
-    if(!e.qty){ct.delete(e.symbol);return}
-    var costPrice=(ct.get(e.symbol)||{}).costPrice,price=e.price||gp(e.symbol);
-    ct.set(e.symbol,Object.assign({},e,{price:price||costPrice||null,costPrice:costPrice,estimated:!price&&!!costPrice}));
+    var assigned=ct.get(e.symbol),qty=e.followLedger?(assigned?assigned.qty:0):e.qty;
+    if(!qty){ct.delete(e.symbol);return}
+    var costPrice=assigned&&assigned.costPrice,price=e.price||gp(e.symbol);
+    ct.set(e.symbol,Object.assign({},e,{qty:qty,price:price||costPrice||null,costPrice:costPrice,estimated:!price&&!!costPrice}));
   });
   ct.forEach(function(p,s){
     var row=holdings.get(s)||{s:s,tp:"stock",cur:p.cur,q:0,value:0};
@@ -1852,6 +1876,8 @@ function buildChartSeries(hist,currency){
   return out;
 }
 
+var FIRST_CAPITAL_YEAR=2027;
+function defaultCapitalYear(){return Math.max(FIRST_CAPITAL_YEAR,new Date().getFullYear())}
 function yearKey(kind,year){return "@account:"+kind+"-"+year}
 function yearRecord(kind,year){
   var key=yearKey(kind,year),e=S.pr[key];
@@ -1868,7 +1894,7 @@ function archiveYearCloses(hist){
   hist.forEach(function(h){
     if(!h||typeof h.d!=="string"||!h.d.endsWith("-12-31")||h.d>=today||!validTradeDay(h.d))return;
     var year=Number(h.d.slice(0,4)),key=yearKey("yearClose",year);
-    if(yearRecord("yearClose",year))return;
+    if(year+1<FIRST_CAPITAL_YEAR||yearRecord("yearClose",year))return;
     var amount=annualEquity(h);if(amount===null)return;
     if(!next)next=Object.assign({},S.pr);
     next[key]={kind:"yearClose",year:year,amount:amount,at:Date.now()};
@@ -1885,13 +1911,14 @@ function annualClosingPoint(year){
   return latest?{date:latest.d,value:annualEquity(latest)}:null;
 }
 function annualCapitalLine(){
-  var year=new Date().getFullYear(),manual=yearRecord("yearCapital",year),prior=yearRecord("yearClose",year-1);
+  var year=defaultCapitalYear(),manual=yearRecord("yearCapital",year),prior=yearRecord("yearClose",year-1);
   var amount=manual&&manual.amount!=null?manual.amount:prior&&prior.amount;
   return '<div class="asset-line"><div><small>'+year+' 年初起始本金</small><strong>'+(amount==null?'尚未設定':assetMoney(amount,"USD"))+'</strong></div><button type="button" class="asset-link" onclick="openAnnualCapital()">年度結算</button></div>';
 }
 function openAnnualCapital(year){
   archiveYearCloses(ld(HK,[]));
-  year=Number(year)||new Date().getFullYear();
+  year=Number(year);
+  if(!Number.isInteger(year)||year<FIRST_CAPITAL_YEAR)year=defaultCapitalYear();
   var saved=yearRecord("yearCapital",year);
   S.assetDraft={kind:"yearCapital",year:year,back:"home",stamp:saved?saved.at:0,
     amount:saved&&saved.amount!=null?String(saved.amount):"",flow:saved&&saved.flow!=null?String(saved.flow):""};
@@ -1914,9 +1941,10 @@ function annualForm(d){
     if(e.kind==="yearClose"){years.add(e.year);years.add(e.year+1)}
   });
   var prior=yearRecord("yearClose",d.year-1),h=formHead("年初本金與年度結算");
-  h+='<label>結算年度<select class="inp" onchange="if(!S.assetDraft.dirty||confirm(\'放棄未儲存的修改並切換年度？\'))openAnnualCapital(this.value);else this.value=S.assetDraft.year">'+Array.from(years).filter(Number.isInteger).sort(function(a,b){return b-a}).map(function(y){return '<option'+(y===d.year?' selected':'')+'>'+y+'</option>'}).join("")+'</select></label>';
+  h+='<label>結算年度<select class="inp" onchange="if(!S.assetDraft.dirty||confirm(\'放棄未儲存的修改並切換年度？\'))openAnnualCapital(this.value);else this.value=S.assetDraft.year">'+Array.from(years).filter(function(y){return Number.isInteger(y)&&y>=FIRST_CAPITAL_YEAR}).sort(function(a,b){return b-a}).map(function(y){return '<option'+(y===d.year?' selected':'')+'>'+y+'</option>'}).join("")+'</select></label>';
   h+='<label>年初起始本金（USD）<input class="inp" type="number" step="any" value="'+esc(d.amount)+'" placeholder="'+(prior?esc(prior.amount):'填入兩家券商的合計淨值')+'" oninput="updateAnnualField(\'amount\',this.value)"></label>';
-  h+='<p class="opt-note">'+(prior?'留白會自動帶入 '+(d.year-1)+'-12-31 的帳本淨值 '+assetMoney(prior.amount,"USD")+'。手填金額優先。':'尚無前一年 12 月 31 日的完整估值，可依對帳單手填。')+'</p>';
+  var closeDay=(d.year-1)+'-12-31';
+  h+='<p class="opt-note">'+(prior?'留白會自動帶入 '+closeDay+' 的帳本淨值 '+assetMoney(prior.amount,"USD")+'。手填金額優先。':d.year>nowYear?'可先手填，或留白等跨年後自動帶入 '+closeDay+' 的完整帳本淨值。':'尚無 '+closeDay+' 的完整估值，可依對帳單手填。')+'</p>';
   h+='<label>本年累計淨入金（USD）<input class="inp" type="number" step="any" value="'+esc(d.flow)+'" placeholder="尚未核對可留白" oninput="updateAnnualField(\'flow\',this.value)"></label>';
   h+='<p class="opt-note">填至下方淨值日期的外部入金減出金，沒有就填 0。兩家券商互轉免計。</p>';
   h+='<section aria-label="年度結算明細" id="annualResult">'+annualResult(d)+'</section><p class="opt-note">本年損益＝期末淨值 − 年初本金 − 淨入金。估算報酬率以年初本金加淨入金為分母。</p>';
