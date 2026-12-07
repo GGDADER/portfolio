@@ -97,22 +97,50 @@ class PortfolioTests(unittest.TestCase):
         expect(card).to_contain_text("最新累積淨損益")
         expect(card).to_contain_text("$150.00")
         expect(card).to_contain_text("缺少年初紀錄，僅比較 2026-02-05 至 2026-11-20")
-        expect(card.locator(".perf-header")).not_to_contain_text("%")
+        expect(card.locator("summary")).to_have_text("估算報酬率 +2.68%")
         self.assertTrue(card.evaluate("el => el.scrollWidth <= el.clientWidth"))
 
         history([["2025-12-31", -50], ["2026-01-02", -35], ["2026-11-20", -70]])
         expect(card.locator(".perf-chg-val")).to_have_text("−$20.00")
         expect(card).to_contain_text("比較期間 2025-12-31 至 2026-11-20")
-        expect(card.locator(".perf-header")).not_to_contain_text("%")
+        expect(card.locator("summary")).to_have_text("估算報酬率 -2.11%")
         history([["2026-01-01", 0], ["2026-11-20", 10]])
         expect(card.locator(".perf-chg-val")).to_have_text("+$10.00")
-        expect(card.locator(".perf-header")).not_to_contain_text("%")
+        expect(card.locator("summary")).to_have_text("估算報酬率 +1.00%")
         card.get_by_role("button", name="投資組合淨值").click()
         expect(card.locator(".perf-chg-pct")).to_have_text("+1.00%")
         history([["2026-11-20", 50]])
         card.get_by_role("button", name="淨損益", exact=True).click()
         expect(card).to_contain_text("需要至少 2 天數據")
         expect(card.locator(".perf-header")).to_have_count(0)
+
+    def test_estimated_return_uses_combined_net_equity_on_same_date(self):
+        p = self.page
+        p.wait_for_function("S.synced && !S.syncing && !S.pBusy && !S._syT")
+        p.evaluate("""() => {
+            sv(HK,[{d:'2026-02-10',u:600,ci_u:400,r:32},
+                   {d:'2026-11-20',u:750,ci_u:450,ext_u:400,cash_u:50,db_u:100,r:32}]);
+            S.cur='USD'; S.chartView='pnl'; S.chartRange='YTD'; render();
+        }""")
+        card = p.locator(".perf-card")
+        summary = card.locator("summary")
+        expect(summary).to_have_text("估算報酬率 +10.00%")
+        summary.click()
+        expect(card.locator("details")).to_contain_text("期末合計淨值 $1,100.00 扣除期間損益 +$100.00，合計 $1,000.00")
+        self.assertTrue(card.evaluate("el => el.scrollWidth <= el.clientWidth"))
+        p.evaluate("S.cur='TWD'; render()")
+        expect(summary).to_have_text("估算報酬率 +10.00%")
+        summary.click()
+        expect(card.locator("details")).to_contain_text("合計 NT$32,000")
+        card.get_by_role("button", name="ALL", exact=True).click()
+        expect(summary).to_have_count(0)
+        card.get_by_role("button", name="YTD", exact=True).click()
+        p.evaluate("var h=ld(HK,[]); h[1].valuationPending=true; sv(HK,h); render()")
+        expect(card).to_contain_text("期末持倉尚待估值")
+        expect(summary).to_have_count(0)
+        p.evaluate("var h=ld(HK,[]); delete h[1].valuationPending; h[1].db_u=1100; sv(HK,h); render()")
+        expect(card).to_contain_text("估算本金須大於零")
+        expect(summary).to_have_count(0)
 
     def test_simple_wallet_margin_purchase_sale_and_correction(self):
         p = self.page

@@ -278,7 +278,7 @@ html,body{font-family:-apple-system,'SF Pro Display','Noto Sans TC',system-ui,sa
 /* ============================================================
    ===============  設定區（要改參數改這裡）  ==================
    ============================================================ */
-var APP_VER="v10.16.1";       /* 本檔版本，改動時請一併更新 */
+var APP_VER="v10.16.2";       /* 本檔版本，改動時請一併更新 */
 var GAS_VER="v13";         /* 需搭配的 Apps Script 版本（?action=ping 可驗證）*/
 
 /* 網路逾時與輪詢間隔（毫秒）。任何一次「更新報價」都不會超過 REFRESH_TIMEOUT_MS，
@@ -3193,6 +3193,18 @@ function renderChart(data,w,ht){
       var startDate=data[0].d,endDate=data[data.length-1].d;
       var partial=S.chartRange==="YTD"&&startDate>new Date().getFullYear()+"-01-01";
       headerHtml+='<div class="opt-note">'+(partial?"缺少年初紀錄，僅比較 ":"比較期間 ")+esc(startDate)+' 至 '+esc(endDate)+'</div>';
+      if(S.chartRange==="YTD"){
+        var equity=data[data.length-1].eq;
+        var capital=Number.isFinite(equity)?equity-chg:null;
+        var estimate=capital>0?chg/capital*100:null;
+        if(Number.isFinite(estimate)){
+          headerHtml+='<details class="opt-note"><summary>估算報酬率 <strong style="color:'+col+'">'+H((estimate>0?"+":"")+fm(estimate)+"%")+'</strong></summary>'
+            +'<div>估算本金＝期末合計淨值 '+H(D+dfm(equity))+' 扣除期間損益 '+H(mainStr)+'，合計 '+H(D+dfm(capital))+'。</div>'
+            +'<div>報酬率＝期間損益 ÷ 估算本金。前期累積獲利留在本金內，期間入金或出金按全額計入，未依日期加權。</div></details>';
+        }else{
+          headerHtml+='<div class="opt-note">估算報酬率暫缺：'+(capital===null?'期末持倉尚待估值。':'估算本金須大於零。')+'</div>';
+        }
+      }
     }
   }
   return headerHtml+'<div class="chart-wrap" id="chartWrap">'+s+'<div class="chart-tip" id="chartTip"><div class="td" id="chartTipDate"></div><div class="tv" id="chartTipVal"></div><div class="ts" id="chartTipSub"></div></div></div>'+note;
