@@ -142,6 +142,61 @@ class PortfolioTests(unittest.TestCase):
         expect(card).to_contain_text("估算本金須大於零")
         expect(summary).to_have_count(0)
 
+    def test_custom_pnl_return_uses_requested_dates_and_endpoint_equity(self):
+        p = self.page
+        p.wait_for_function("S.synced && !S.syncing && !S.pBusy && !S._syT")
+        p.evaluate("""sv(HK,[{d:'2026-02-02',u:1050,ci_u:1000},{d:'2026-03-02',u:1200,ci_u:1000},
+            {d:'2026-06-02',u:1300,ci_u:1000,ext_u:300},{d:'2026-11-19',u:1850,ci_u:1500}]);
+            S.cur='USD';setChartView('pnl')""")
+        card = p.locator(".perf-card")
+        card.get_by_role("button", name="自訂").click()
+        end = card.get_by_label("結束日期")
+        start = card.get_by_label("開始日期")
+        end.fill("2026-06-30")
+        end.blur()
+        expect(card).to_contain_text("2026-02-02 至 2026-06-02")
+        start.fill("2026-03-01")
+        start.blur()
+        expect(card).to_contain_text("2026-03-02 至 2026-06-02")
+        expect(card.locator("summary")).to_have_text("估算報酬率 +6.67%")
+        expect(card.locator(".perf-chg-val")).to_have_text("+$100.00")
+        self.assertTrue(card.evaluate("el => el.scrollWidth <= el.clientWidth"))
+        start.fill("2026-07-01")
+        start.blur()
+        expect(card).to_contain_text("開始日期須早於或等於結束日期")
+        end.fill("")
+        end.blur()
+        expect(card).to_contain_text("需要至少 2 天數據")
+        expect(card.locator("summary")).to_have_count(0)
+
+    def test_premarket_uses_regular_close_across_quote_sources(self):
+        p = self.page
+        self.empty_custom_book()
+        p.clock.set_fixed_time("2026-12-08T08:30:00-05:00")
+        p.evaluate("""() => {
+            S.cur='USD';
+            S.tr=[{id:'pos',symbol:'TEST',type:'stock',action:'buy',qty:100,price:250,
+                date:'2026-11-01',cur:'USD'}];
+            const ts=Date.now()/1000-30;
+            S.pr={TEST:{p:301,pc:340,rp:300,sess:'pre',qt:ts,at:Date.now(),src:'bar'}};
+            fetchRate=async()=>null;
+            batchQuotes=async()=>({});
+            fetchOne=async()=>({p:301,pc:340,t:ts+1});render();
+        }""")
+        hero = p.locator(".today-card")
+        expect(hero.locator(".today-val")).to_have_text("+$100.00")
+        p.evaluate("fetchPrices(false)")
+        p.wait_for_function("!S.pBusy && S.pr.TEST.src==='fh'")
+        expect(hero.locator(".today-val")).to_have_text("+$100.00")
+        p.locator(".hold").filter(has_text="TEST").click()
+        expect(p.locator("#app")).to_contain_text("+$1.00 (+0.33%)")
+        p.evaluate("""S.v='home';S.pr.TEST={p:300,pc:340,qt:Date.parse('2026-12-07T16:00:00-05:00')/1000,
+              src:'fh',at:Date.now()};render()""")
+        expect(hero.locator(".today-val")).to_have_text("待報價")
+        p.clock.set_fixed_time("2026-12-08T10:00:00-05:00")
+        p.evaluate("""S.pr.TEST={p:303,pc:300,rp:303,sess:'regular',qt:Date.now()/1000,at:Date.now()};render()""")
+        expect(hero.locator(".today-val")).to_have_text("+$300.00")
+
     def test_annual_opening_rollover_manual_override_and_cash_flows(self):
         p = self.page
         p.wait_for_function("S.synced && !S.syncing && !S.pBusy && !S._syT")
