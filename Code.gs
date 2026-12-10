@@ -1,5 +1,5 @@
 var SHEET_NAME = 'Data';
-var GAS_VERSION = 'v13';
+var GAS_VERSION = 'v14';
 
 function doGet(e) {
   var action = (e.parameter.action || '').toString();
@@ -30,7 +30,7 @@ function doPost(e) {
        than today's snapshot changed (or today has no row yet) -- about once a day. Rewriting all
        four columns on every sync is what made the old spreadsheet slow to open. */
     var skip = {};
-    if (sameHistoryButToday(A.hist, M.hist)) skip[2] = 1;
+    if (sameHistoryButToday(A.hist, M.hist, syncDay(d.today))) skip[2] = 1;
     var wrote = writeChanged(sh, out, cur, R.n, skip);
     return jsonOut({ok:true, merged:true, version:GAS_VERSION, wrote:wrote, n:M.tr.length, trades:out[0], prices:out[1], history:out[2], del:out[3]});
   } catch(err) { return jsonOut({ok:false, e:err.message}); }
@@ -89,10 +89,17 @@ function writeChanged(sh, cols, old, oldN, skip) {
   if (wrote) SpreadsheetApp.flush();
   return wrote;
 }
+/* "Today" is the sending device's local date, the key its history rows use. Older pages
+   send none, so fall back to Taiwan's date rather than UTC, which is a day behind there
+   from 00:00 to 08:00. */
+function syncDay(day) {
+  day = String(day || '');
+  return /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy-MM-dd');
+}
 /* true when the two histories differ at most in today's entry AND the stored one already has
    today -- then the history column is left alone until something else in it changes. */
-function sameHistoryButToday(stored, merged) {
-  var today = new Date().toISOString().slice(0, 10), a = {}, b = {}, has = false, i, k;
+function sameHistoryButToday(stored, merged, today) {
+  var a = {}, b = {}, has = false, i, k;
   for (i = 0; i < stored.length; i++) { var x = stored[i]; if (!x || !x.d) continue; if (x.d === today) has = true; else a[x.d] = JSON.stringify(x); }
   if (!has) return false;
   for (i = 0; i < merged.length; i++) { var y = merged[i]; if (y && y.d && y.d !== today) b[y.d] = JSON.stringify(y); }
@@ -110,15 +117,24 @@ function readData() {
   } catch(err) { return jsonOut({ok:false,e:err.message}); }
 }
 
+/* One request asks for both the listed (tse_) and the OTC/TPEx (otc_) board; only the
+   board that trades the code answers with a quote. */
 function getTWPrice(sym) {
   try {
-    var url = 'https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=tse_' + sym + '.tw';
-    var r = JSON.parse(UrlFetchApp.fetch(url).getContentText());
-    var d = r.msgArray && r.msgArray[0];
-    var p = d ? parseFloat(d.z) || parseFloat(d.y) : 0;
-    var y = d ? parseFloat(d.y) : 0;
-    return jsonOut({ok:true,price:p,yesterday:y});
+    sym = String(sym || '').toUpperCase();
+    if (!/^\d{4,6}[A-Z]?$/.test(sym)) return jsonOut({ok:false,price:0});
+    var url = 'https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=tse_' + sym + '.tw%7Cotc_' + sym + '.tw';
+    var r = JSON.parse(UrlFetchApp.fetch(url).getContentText()), list = r.msgArray || [];
+    for (var i = 0; i < list.length; i++) {
+      var d = list[i], p = parseFloat(d.z) || parseFloat(d.y), y = parseFloat(d.y) || 0;
+      if (p > 0) return jsonOut({ok:true,price:p,yesterday:y,board:d.ex || ''});
+    }
+    return jsonOut({ok:true,price:0,yesterday:0});
   } catch(err) { return jsonOut({ok:false,price:0}); }
+}
+/* Yahoo codes to try: listed Taiwan shares end in .TW, OTC/TPEx ones in .TWO. */
+function yahooSyms(sym, mkt) {
+  return (mkt === 'tw' && sym.indexOf('.') < 0) ? [sym + '.TW', sym + '.TWO'] : [sym];
 }
 
 /* YTD baseline = previous year's LAST trading day CLOSE price.
@@ -129,9 +145,10 @@ function getYtd(sym, mkt, year) {
   var prevY = y - 1;
   var tried = [];
 
-  // ---------- 1. Yahoo Finance (works for both US and TW with .TW suffix) ----------
-  try {
-    var yhSym = (mkt === 'tw' && sym.indexOf('.') < 0) ? (sym + '.TW') : sym;
+  // ---------- 1. Yahoo Finance (US as is; TW tries .TW, then .TWO for OTC) ----------
+  var yhList = yahooSyms(sym, mkt);
+  for (var yi = 0; yi < yhList.length; yi++) try {
+    var yhSym = yhList[yi];
     var p1 = Math.floor(Date.UTC(prevY, 11, 20) / 1000);
     var p2 = Math.floor(Date.UTC(y, 0, 5) / 1000);
     var yurl = 'https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(yhSym)
@@ -161,11 +178,11 @@ function getYtd(sym, mkt, year) {
         var dateStr = new Date(bestTs * 1000).toISOString().substring(0, 10);
         return jsonOut({ok:true, price:bestPrice, source:'yahoo', baselineDate:dateStr, ticker:yhSym, tried:tried});
       }
-      tried.push({src:'yahoo', reason:'no close before Jan 1'});
+      tried.push({src:'yahoo '+yhSym, reason:'no close before Jan 1'});
     } else {
-      tried.push({src:'yahoo', reason:'http '+ycode});
+      tried.push({src:'yahoo '+yhSym, reason:'http '+ycode});
     }
-  } catch(err) { tried.push({src:'yahoo', reason:'err: '+err.message}); }
+  } catch(err) { tried.push({src:'yahoo '+yhSym, reason:'err: '+err.message}); }
 
   // ---------- 2. TWSE STOCK_DAY (TW only) ----------
   if (mkt === 'tw') {
@@ -434,7 +451,10 @@ function mergeCore(a,b){
   for(k in pb){if(pb.hasOwnProperty(k)&&pb[k]){var o=pr[k];if(!o||!o.at||!pb[k].at||pb[k].at>=o.at)pr[k]=pb[k]}}
   var hm={},hk=[],ha=a.hist||[],hb=b.hist||[],e;
   for(i=0;i<ha.length;i++){e=ha[i];if(e&&e.d){if(!hm[e.d])hk.push(e.d);hm[e.d]=e}}
-  for(i=0;i<hb.length;i++){e=hb[i];if(e&&e.d){if(!hm[e.d])hk.push(e.d);hm[e.d]=e}}
+  /* b normally wins a day, except that a snapshot replayed from every trade ("trades")
+     outranks a daily-change estimate ("daily"), which outranks an older or incomplete row. */
+  for(i=0;i<hb.length;i++){e=hb[i];if(e&&e.d){var kept=hm[e.d];if(!kept)hk.push(e.d);
+    if(kept&&e.pnlBasis!=="trades"&&(kept.pnlBasis==="trades"||(kept.pnlBasis==="daily"&&e.pnlBasis!=="daily")))continue;hm[e.d]=e}}
   hk.sort();if(hk.length>400)hk=hk.slice(hk.length-400);
   var hist=[];for(i=0;i<hk.length;i++)hist.push(hm[hk[i]]);
   return{tr:tr,del:del,pr:pr,hist:hist}}

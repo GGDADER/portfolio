@@ -30,6 +30,10 @@ const services = {
     waitLock() { assert.equal(locked, false); locked = true; },
     releaseLock() { locked = false; },
   }) },
+  Utilities: { formatDate: (date, zone, pattern) => {
+    assert.equal(pattern, "yyyy-MM-dd");
+    return new Intl.DateTimeFormat("en-CA", { timeZone: zone }).format(date);
+  } },
   ContentService: {
     MimeType: { JSON: "json" },
     createTextOutput: text => ({ setMimeType: () => JSON.parse(text) }),
@@ -44,7 +48,7 @@ function post(trades, del = {}, prices = {}) {
 }
 function read() { return server.doGet({ parameter: { action: "read" } }); }
 const buy = { id: "original", symbol: "TEST", action: "buy", qty: 1, price: 10, date: "2026-01-01" };
-assert.equal(server.doGet({ parameter: { action: "ping" } }).version, "v13");
+assert.equal(server.doGet({ parameter: { action: "ping" } }).version, "v14");
 assert.equal(post([buy]).ok, true);
 const other = { ...buy, id: "other", price: 12 };
 assert.equal(post([other]).n, 2);
@@ -141,6 +145,54 @@ post([],{}, {[annualKey]:annual});
 post([],{}, {[closeKey]:close,[annualKey]:{...annual,at:218,amount:800}});
 assert.deepEqual(JSON.parse(read().prices)[annualKey],annual);
 assert.deepEqual(JSON.parse(read().prices)[closeKey],close);
+// v14: the server keeps the more complete history row, as the page does.
+server.Utilities = {formatDate: (date, zone, pattern) => {
+  assert.equal(zone, "Asia/Taipei"); assert.equal(pattern, "yyyy-MM-dd");
+  return "2026-12-11";  // 01:00 in Taiwan, still Dec 10 in UTC
+}};
+function postHistory(history, today) {
+  return server.doPost({ postData: { contents: JSON.stringify({
+    trades: "[]", del: "{}", prices: "{}", history: JSON.stringify(history), ...(today ? {today} : {}),
+  }) } });
+}
+const fullRow = {d:"2026-12-09",u:500,t:0,r:32,ci_u:400,ci_t:0,pnlBasis:"trades"};
+const dailyRow = {d:"2026-12-09",u:480,t:0,r:32,pnl_u:60,pnl_t:0,pnlBasis:"daily"};
+postHistory([fullRow]);
+postHistory([dailyRow]);
+assert.deepEqual(JSON.parse(read().history), [fullRow]);
+postHistory([{...fullRow,u:510}]);
+assert.equal(JSON.parse(read().history)[0].u, 510);
+const todayRow = {d:"2026-12-11",u:600,t:0,r:32,ci_u:400,ci_t:0,pnlBasis:"trades"};
+assert.ok(postHistory([todayRow], "2026-12-11").wrote.includes("C"));
+// Only today's row moved: neither the sender's date nor the Taiwan fallback rewrites history.
+assert.ok(!postHistory([{...todayRow,u:601}], "2026-12-11").wrote.includes("C"));
+assert.ok(!postHistory([{...todayRow,u:602}]).wrote.includes("C"));
+// With the UTC date the Dec 11 row looked like a past day, so every sync rewrote history.
+assert.ok(postHistory([{...todayRow,u:603}], "2026-12-12").wrote.includes("C"));
+// Listed and OTC boards are asked for together; whichever has the code answers.
+let twUrl = "";
+server.UrlFetchApp = {fetch: url => { twUrl = url; return {getContentText: () => JSON.stringify({msgArray:[
+  {ex:"otc",c:"00679B",z:"-",y:"28.15"}]})}; }};
+let tw = server.doGet({parameter:{action:"twprice",sym:"00679b"}});
+assert.ok(twUrl.includes("tse_00679B.tw") && twUrl.includes("%7Cotc_00679B.tw"));
+assert.deepEqual([tw.ok, tw.price, tw.yesterday, tw.board], [true, 28.15, 28.15, "otc"]);
+server.UrlFetchApp = {fetch: () => ({getContentText: () => JSON.stringify({msgArray:[{ex:"tse",z:"1050",y:"1040"}]})})};
+tw = server.doGet({parameter:{action:"twprice",sym:"2330"}});
+assert.deepEqual([tw.price, tw.yesterday], [1050, 1040]);
+assert.equal(server.doGet({parameter:{action:"twprice",sym:"2330.tw&x=1"}}).ok, false);
+// YTD: Yahoo .TW, then .TWO for OTC codes, before the TWSE fallback.
+const yahooTried = [];
+server.UrlFetchApp = {fetch: url => {
+  const path = decodeURIComponent(new URL(url).pathname);
+  yahooTried.push(path.split("/").pop());
+  if (path.endsWith(".TWO")) return {getResponseCode:()=>200,getContentText:()=>JSON.stringify({chart:{result:[{
+    timestamp:[Date.UTC(2026,11,31,5)/1000], indicators:{quote:[{close:[180.5]}]}}]}})};
+  return {getResponseCode:()=>404,getContentText:()=>""};
+}};
+const ytd = server.doGet({parameter:{action:"ytd",sym:"6488",mkt:"tw",year:"2027"}});
+assert.deepEqual(yahooTried, ["6488.TW","6488.TWO"]);
+assert.deepEqual([ytd.ok, ytd.price, ytd.ticker, ytd.baselineDate], [true, 180.5, "6488.TWO", "2026-12-31"]);
+assert.equal(ytd.tried[0].src, "yahoo 6488.TW");
 const ticker="TSLL261127C00010000", printTs=Date.parse("2026-11-23T20:59:41Z")/1000;
 server.UrlFetchApp={fetchAll:requests=>{
   assert.equal(requests.length,1);
@@ -173,4 +225,4 @@ assert.equal(prices.TEST.p,20);
 delete quote.overnightMarketTime;
 server.addNightPrices(["TEST"],prices);
 assert.equal(prices.TEST.p,20);
-console.log("GAS v13 OK — sync, restore, wallet, Cathay holdings, option quotes and overnight prices");
+console.log("GAS v14 OK — sync, history rules, Taiwan dates, OTC quotes, restore, wallet, Cathay holdings, option quotes and overnight prices");

@@ -1,0 +1,12 @@
+# 私人資料與本機產物不上傳：帳本、備份、測試截圖與除錯紀錄
+備份/
+測試截圖/
+debug.log
+*.log
+*-backup*.json
+portfolio-backup*.json
+*.zip
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db

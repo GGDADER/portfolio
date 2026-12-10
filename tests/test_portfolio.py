@@ -821,6 +821,67 @@ class PortfolioTests(unittest.TestCase):
         p.locator("#opt_fee_reset").click()
         expect(p.locator("#opt_fee")).to_have_value("10.73")
 
+    def test_2027_fee_schedule_adds_finra_taf_to_sells(self):
+        p = self.page
+        fees = p.evaluate("""() => {
+          const f=(type,action,price,qty,mult,day)=>ibkrOrderFee(type,action,price,qty,mult,day);
+          return [f('stock','sell',18,2000,1,'2026-12-31'),f('stock','sell',18,2000,1,'2027-01-01'),
+                  f('stock','buy',18,2000,1,'2027-01-01'),f('stock','sell',1,100000,1,'2027-06-30'),
+                  f('option','sell',1,10,100,'2026-12-31'),f('option','sell',1,10,100,'2027-01-04'),
+                  f('option','buy',1,10,100,'2027-01-04'),f('stock','sell',18,2000,1,'2028-01-03'),
+                  hasUsFeeSchedule('2027-12-31'),hasUsFeeSchedule('2028-01-01')]
+        }""")
+        self.assertEqual(fees, [8.15, 8.54, 7.41, 382.41, 6.77, 6.81, 6.75, 7, True, False])
+
+    def test_taiwan_codes_with_letter_suffix_stay_taiwan(self):
+        p = self.page
+        self.assertEqual(p.evaluate("""['00679B','00631L','00632r','00937B','00981A','2881A','2330','6488',
+            'AAPL','BRK.B','7203.T','1234567','0050BB'].map(s=>symCur(s))"""),
+            ["TWD"] * 8 + ["USD", "USD", "JPY", "USD", "USD"])
+
+    def test_history_merge_rule_and_sync_day_match_apps_script(self):
+        p = self.page
+        p.wait_for_function("S.synced && !S.syncing && !S.pBusy && !S._syT")
+        self.assertEqual(p.evaluate("""() => {
+          const full={d:'2026-11-18',u:500,pnlBasis:'trades'},daily={d:'2026-11-18',u:480,pnlBasis:'daily'},
+            old={d:'2026-11-18',u:470};
+          return [mergeCore({hist:[full]},{hist:[daily]}).hist[0].u,mergeCore({hist:[daily]},{hist:[full]}).hist[0].u,
+                  mergeCore({hist:[daily]},{hist:[old]}).hist[0].u,mergeCore({hist:[old]},{hist:[daily]}).hist[0].u,
+                  mergeCore({hist:[full]},{hist:[{...full,u:510}]}).hist[0].u]
+        }"""), [500, 500, 480, 480, 510])
+        # 01:23 in Taiwan is still Nov 19 in UTC; the sync carries the device's own date.
+        with p.expect_request(lambda r: r.url.endswith("/gas") and r.method == "POST") as req:
+            p.evaluate("syncNow()")
+        self.assertEqual(req.value.post_data_json["today"], "2026-11-20")
+
+    def test_year_close_waits_for_january_2_and_prefers_new_year_row(self):
+        p = self.page
+        p.wait_for_function("S.synced && !S.syncing && !S.pBusy && !S._syT")
+        base = "{u:700,t:3200,r:32,ext_u:200,ext_t:0,db_u:50,db_t:0,cash_u:50,cash_t:0,pnlBasis:'trades'}"
+        archive = """(rows) => {
+          const base=%s; delete S.pr[yearKey('yearClose',2026)];
+          archiveYearCloses(rows.map(r=>({...base,...r})));
+          const e=yearRecord('yearClose',2026); return e?e.amount:null;
+        }""" % base
+        rows = [{"d": "2026-12-31"}, {"d": "2027-01-01", "u": 900}]
+        p.clock.set_fixed_time("2027-01-01T23:30:00+08:00")
+        self.assertIsNone(p.evaluate(archive, rows))
+        p.clock.set_fixed_time("2027-01-02T00:05:00+08:00")
+        p.evaluate("S.synced=false")
+        self.assertIsNone(p.evaluate(archive, rows))
+        p.evaluate("S.synced=true")
+        self.assertEqual(p.evaluate(archive, rows), 1200)
+        partial = [{"d": "2026-12-31"}, {"d": "2027-01-01", "u": 900, "annualPartial": True}]
+        self.assertEqual(p.evaluate(archive, partial), 1000)
+        self.assertEqual(p.evaluate(archive, [{"d": "2026-12-31"}]), 1000)
+        self.assertEqual(p.evaluate(archive, [{"d": "2027-01-01", "u": 900}]), 1200)
+        no_fx = [{"d": "2026-12-31", "r": 0}, {"d": "2027-01-01", "valuationPending": True}]
+        self.assertIsNone(p.evaluate(archive, no_fx))
+        self.assertEqual(p.evaluate(archive, [{"d": "2026-12-30"}]), None)
+        p.evaluate("""() => {S.pr[yearKey('yearClose',2026)]={kind:'yearClose',year:2026,amount:1000,at:1};
+            archiveYearCloses(ld(HK,[]).concat([{d:'2027-01-01',u:5000,t:0,r:32,ext_u:0,ext_t:0,db_u:0,db_t:0,cash_u:0,cash_t:0}]))}""")
+        self.assertEqual(p.evaluate("yearRecord('yearClose',2026).amount"), 1000)
+
     def test_legacy_fee_and_stock_field_swap(self):
         p = self.page
         p.wait_for_function("S.synced && !S.syncing && !S.pBusy && !S._syT")
