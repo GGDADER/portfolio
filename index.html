@@ -738,12 +738,23 @@ function exportBackup(snapshot){
   S.menu=false;
   try{
     var blob=new Blob([txt],{type:"application/json"});
-    if(typeof File!=="undefined"&&navigator.canShare){var fl=new File([blob],name,{type:"application/json"});
-      if(navigator.canShare({files:[fl]})){navigator.share({files:[fl],title:name}).catch(function(){});render();return}}
+    /* 只有手機和平板走分享面板；電腦（含 Windows Chrome 的分享功能）一律直接下載 */
+    if(typeof File!=="undefined"&&navigator.canShare&&shareDevice()){var fl=new File([blob],name,{type:"application/json"});
+      if(navigator.canShare({files:[fl]})){navigator.share({files:[fl],title:name}).catch(function(e){if(!e||e.name!=="AbortError")downloadBlob(blob,name,obj)});render();return}}
+    downloadBlob(blob,name,obj);
+  }catch(e){toast("匯出失敗")}
+  render()}
+function shareDevice(){
+  var ua=navigator.userAgent||"";
+  if(/iPhone|iPad|iPod|Android/i.test(ua))return true;
+  return /Macintosh/.test(ua)&&navigator.maxTouchPoints>1; /* iPadOS 桌面版網站模式 */
+}
+function downloadBlob(blob,name,obj){
+  try{
     var url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=name;document.body.appendChild(a);a.click();
     setTimeout(function(){document.body.removeChild(a);URL.revokeObjectURL(url)},1500);toast("已匯出 "+obj.trades.length+" 筆交易");
   }catch(e){toast("匯出失敗")}
-  render()}
+}
 /* Accepts: a backup file, a bare trade array, the GAS read JSON, or a cell copied out of
    the sheet (chunked cells start with "~"). Returns {tr, del} or null. */
 function parseImport(txt){

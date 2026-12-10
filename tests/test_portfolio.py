@@ -1811,6 +1811,37 @@ class PortfolioTests(unittest.TestCase):
         self.assertNotIn("pt_fk", payload)
         self.assertIn("prices", payload)
 
+    def export_page(self, user_agent, mobile):
+        ctx = self.browser.new_context(user_agent=user_agent, is_mobile=mobile, has_touch=mobile,
+                                       viewport=dict(width=390, height=844) if mobile else dict(width=1280, height=800),
+                                       timezone_id="Asia/Taipei", locale="zh-TW", accept_downloads=True)
+        self.addCleanup(ctx.close)
+        ctx.route("**/*", self.route)
+        page = ctx.new_page()
+        page.on("pageerror", lambda err: self.errors.append(str(err)))
+        page.set_default_timeout(6000)
+        page.add_init_script("""for(const [k,v] of Object.entries(%s))localStorage.setItem(k,JSON.stringify(v));
+            navigator.canShare=()=>true;window.shared=0;
+            navigator.share=()=>{window.shared++;return Promise.resolve()};""" % json.dumps(
+            {"pt_fk": "test-only", "pt_gs": ORIGIN + "/gas", "pt_t9": BOOK}))
+        page.goto(ORIGIN + "/")
+        page.wait_for_function("S.synced && !S.syncing")
+        page.get_by_title("選單").click()
+        return page
+
+    def test_desktop_export_downloads_even_when_share_is_available(self):
+        page = self.export_page("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0 Safari/537.36", False)
+        with page.expect_download() as result:
+            page.locator(".dd-item").filter(has_text="匯出備份").click()
+        self.assertTrue(result.value.suggested_filename.startswith("portfolio-backup-"))
+        self.assertEqual(json.loads(result.value.path().read_text(encoding="utf-8"))["trades"], BOOK)
+        self.assertEqual(page.evaluate("shared"), 0)
+
+    def test_iphone_export_keeps_share_sheet(self):
+        page = self.export_page("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1", True)
+        page.locator(".dd-item").filter(has_text="匯出備份").click()
+        page.wait_for_function("shared===1")
+
     def test_pending_sync_keeps_concurrent_changes(self):
         p = self.page
         p.wait_for_function("!S.syncing")
