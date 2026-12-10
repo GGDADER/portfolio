@@ -45,7 +45,8 @@ class PortfolioTests(unittest.TestCase):
         self.page.clock.set_fixed_time("2026-11-20T01:23:45+08:00")
         self.ctx.route("**/*", self.route)
         seed = {"pt_fk": "test-only", "pt_gs": ORIGIN + "/gas", "pt_t9": BOOK,
-                "pt_p9": {"DEMO": {"p": 22, "pc": 21}}, "pt_ytd_2026": {"DEMO": 10}}
+                "pt_p9": {"DEMO": {"p": 22, "pc": 21}}, "pt_ytd_2026": {"DEMO": 10},
+                "pt_ct_open": True}
         self.page.add_init_script("""if(!sessionStorage.seeded){
             for(const [k,v] of Object.entries(%s))localStorage.setItem(k,JSON.stringify(v));
             sessionStorage.seeded=1;
@@ -275,6 +276,37 @@ class PortfolioTests(unittest.TestCase):
         expect(result).to_contain_text("US$1,000.00")
         expect(result).to_contain_text("待完整估值")
         expect(result).not_to_contain_text("本年損益")
+
+    def test_cathay_card_hidden_by_default_and_cash_at_bottom(self):
+        p = self.page
+        self.empty_custom_book()
+        p.evaluate("localStorage.removeItem('pt_ct_open');render()")
+        self.set_wallet(3000)
+        toggle = p.locator(".ct-toggle")
+        expect(p.get_by_role("region", name="國泰複委託持倉")).to_have_count(0)
+        toggle.get_by_role("button", name="▼ 展開").click()
+        p.get_by_role("button", name="＋ 新增持股").click()
+        p.get_by_label("股票代號").fill("PASSIVE")
+        p.get_by_label("股數", exact=True).fill("10")
+        p.locator(".ct-valuation summary").click()
+        p.get_by_label("每股現價").fill("50")
+        p.get_by_role("button", name="儲存", exact=True).click()
+        toggle.get_by_role("button", name="▲ 收起").click()
+        expect(p.get_by_role("region", name="國泰複委託持倉")).to_have_count(0)
+        expect(toggle).to_contain_text("國泰複委託 (1)")
+        expect(p.locator(".port-val")).to_have_text("$3,500.00")
+        expect(p.locator(".hold-manual")).to_contain_text("10 股")
+        order = p.evaluate("""(() => {
+            const nodes = [...document.querySelectorAll('.hold, .ct-toggle, [aria-label="現金持倉"]')];
+            return nodes.map(n => n.matches('.hold') ? 'hold' : n.matches('.ct-toggle') ? 'toggle' : 'cash');
+        })()""")
+        self.assertEqual(order[-1], "cash")
+        self.assertLess(order.index("hold"), order.index("toggle"))
+        p.reload()
+        expect(p.get_by_role("region", name="國泰複委託持倉")).to_have_count(0)
+        if os.getenv("SHOT"):
+            p.locator('[aria-label="現金持倉"]').scroll_into_view_if_needed()
+            p.screenshot(path=os.getenv("SHOT"))
 
     def test_simple_wallet_margin_purchase_sale_and_correction(self):
         p = self.page

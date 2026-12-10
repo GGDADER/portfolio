@@ -281,7 +281,7 @@ html,body{font-family:-apple-system,'SF Pro Display','Noto Sans TC',system-ui,sa
 /* ============================================================
    ===============  設定區（要改參數改這裡）  ==================
    ============================================================ */
-var APP_VER="v10.18";       /* 本檔版本，改動時請一併更新 */
+var APP_VER="v10.19";       /* 本檔版本，改動時請一併更新 */
 var GAS_VER="v13";         /* 需搭配的 Apps Script 版本（?action=ping 可驗證）*/
 
 /* 網路逾時與輪詢間隔（毫秒）。任何一次「更新報價」都不會超過 REFRESH_TIMEOUT_MS，
@@ -1009,14 +1009,23 @@ function cashTabs(){
     var on=c===cashCurrency();return '<button type="button" class="perf-tab '+(on?'on':'')+'" aria-pressed="'+on+'" onclick="sv(\'pt_cash_cur\',\''+c+'\');render()">'+c+'</button>'
   }).join("")+'</div>';
 }
-function manualHoldings(pf){
+function cashHoldings(pf){
   var cur=cashCurrency(),amount=accountCash(pf.accounts,"IBKR",cur),ctCash=accountCash(pf.accounts,"CATHAY",cur);
   var h='<section class="card manual-assets" aria-label="現金持倉"><div class="asset-head"><h2>現金</h2>'+cashTabs()+'</div>';
   h+='<div class="asset-line"><div><small>IBKR 帳戶現金</small><strong data-cash>'+ (amount===null?'尚未設定':assetMoney(amount,cur))+'</strong></div><button type="button" class="asset-link" onclick="openCash()">修改餘額</button></div>';
   var wallet=pf.accounts.balances["IBKR-"+cur];
   if(amount!==null&&wallet&&!wallet.anchor)h+='<small class="opt-note">依已登記的交易推算，可填入券商餘額校正。</small>';
   if(ctCash!==null)h+='<div class="asset-line"><div><small>國泰現金</small><strong>'+assetMoney(ctCash,cur)+'</strong></div><button type="button" class="asset-link" onclick="openCash(\'CATHAY\')">修改國泰餘額</button></div>';
-  h+='</section><section class="card manual-assets" aria-label="國泰複委託持倉"><div class="asset-head"><h2>國泰複委託</h2><button type="button" class="asset-link" onclick="openCathay()">＋ 新增持股</button></div>';
+  return h+'</section>';
+}
+/* 國泰複委託卡片預設收起，只留一行開關；股數與估值仍計入總值 */
+function cathayToggle(pf){
+  var open=!!ld("pt_ct_open",false),n=pf.cathay.length;
+  var h='<div class="section-label ct-toggle" style="display:flex;justify-content:space-between;align-items:center">國泰複委託'+(n?' ('+n+')':'')+'<button type="button" aria-expanded="'+open+'" onclick="sv(\'pt_ct_open\','+!open+');render()" style="background:0;border:0;color:var(--muted);cursor:pointer;font-size:11px;letter-spacing:0;text-transform:none;font-weight:600">'+(open?"▲ 收起":"▼ 展開")+'</button></div>';
+  return open?h+cathayCard(pf):h;
+}
+function cathayCard(pf){
+  var h='<section class="card manual-assets" aria-label="國泰複委託持倉"><div class="asset-head"><h2>國泰複委託</h2><button type="button" class="asset-link" onclick="openCathay()">＋ 新增持股</button></div>';
   if(pf.cathay.length)h+='<button type="button" class="asset-link ct-values" aria-expanded="'+!!S.ctValues+'" onclick="S.ctValues=!S.ctValues;render()">'+(S.ctValues?'收合':'展開')+'現價與持倉價值</button>';
   pf.cathay.forEach(function(p){
     h+='<button type="button" class="asset-line ct-row" data-symbol="'+esc(p.symbol)+'" onclick="openCathay(this.dataset.symbol)"><span><b>'+esc(p.symbol)+'</b>';
@@ -3740,7 +3749,7 @@ function render(passive){try{
 
   if(S.v==="home"){
     if(!S.tr.length&&!pf.accounts.events.length){
-      h+=manualHoldings(pf);
+      h+=cathayToggle(pf)+cashHoldings(pf);
       h+='<section class="card manual-assets">'+annualCapitalLine()+'</section>';
       h+='<div style="text-align:center;padding:80px 20px"><div style="font-size:54px;margin-bottom:16px">📊</div><div style="font-weight:700;font-size:22px;margin-bottom:8px;letter-spacing:-0.4px">開始追蹤投資</div><div style="color:var(--muted);font-size:13px;margin-bottom:24px">支援美股、台股、日股及 IBKR 美股期權</div></div>';
     } else {
@@ -3849,7 +3858,6 @@ function render(passive){try{
         var active=S.costView===choice[0];h+='<button type="button" aria-pressed="'+active+'" class="perf-tab '+(active?"on":"")+'" onclick="setHoldingCostView(\''+choice[0]+'\')">'+choice[1]+'</button>';
       });
       h+='</div></div>';
-      h+=manualHoldings(pf);
       if(showStrategies)h+=strategyOverview(pf);
       else if(visibleHoldings.length){
         h+='<p class="cost-note">'+(showBreakEven?"累計回本價含同一標的歷次賣出的損益。":"持倉均價含買入手續費。")+(pf.cathay.length?" 股數合計 IBKR 與國泰，成本與損益依交易帳本計算。":"")+'</p>';
@@ -3905,6 +3913,8 @@ function render(passive){try{
         if(S._showHidden){for(var i=0;i<hiddenOps.length;i++){var x=hiddenOps[i],tw=x.cur==="TWD",ps=moneySign(x.cur),f=tw?fmTW:fm;
           h+='<div class="card" style="display:flex;justify-content:space-between;align-items:center;opacity:.55;padding:10px 14px;border-radius:14px"><div><div style="font-weight:700;font-size:13px">'+x.s+'</div><div style="font-size:11px;color:var(--muted)">'+H(fmQ(x.q)+(tw?" 張":" 股"))+'</div></div><button onclick="toggleHidePos(\''+x.s+'\')" style="background:var(--up-soft);border:1px solid var(--up);color:var(--up);padding:5px 11px;border-radius:8px;font-size:11px;font-weight:700;cursor:pointer">顯示</button></div>'}}
       }
+      /* 國泰開關與現金放在持倉最下面 */
+      h+=cathayToggle(pf)+cashHoldings(pf);
 
 
     }
