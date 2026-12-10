@@ -281,7 +281,7 @@ html,body{font-family:-apple-system,'SF Pro Display','Noto Sans TC',system-ui,sa
 /* ============================================================
    ===============  設定區（要改參數改這裡）  ==================
    ============================================================ */
-var APP_VER="v10.20";       /* 本檔版本，改動時請一併更新 */
+var APP_VER="v10.20.1";       /* 本檔版本，改動時請一併更新 */
 var GAS_VER="v14";         /* 需搭配的 Apps Script 版本（?action=ping 可驗證）*/
 
 /* 網路逾時與輪詢間隔（毫秒）。任何一次「更新報價」都不會超過 REFRESH_TIMEOUT_MS，
@@ -2053,8 +2053,11 @@ function getChartData(range,cf,ct){
   }
   var now=new Date(),from;
   if(range==="YTD"&&view==="pnl"){
+    /* Same year-end as the annual close (yearEndEquity): the Jan 1 row holds the US Dec 31
+       close, so it is the baseline when valid and the Dec 31 row only stands in without it. */
     var year=now.getFullYear(),start=year+"-01-01",close=(year-1)+"-12-31",today=localDate(now);
-    return picked.filter(function(h){return (h.d===close&&Number.isFinite(h.v))||(h.d>=start&&h.d<=today)});
+    var newYear=picked.some(function(h){return h.d===start&&Number.isFinite(h.v)});
+    return picked.filter(function(h){return (!newYear&&h.d===close&&Number.isFinite(h.v))||(h.d>=start&&h.d<=today)});
   }
   if(range==="custom"){var end=ct&&ct<localDate(now)?ct:localDate(now);return picked.filter(function(h){return (!cf||h.d>=cf)&&h.d<=end})}
   if(range==="7D"){from=new Date(now);from.setDate(from.getDate()-7)}
@@ -3127,7 +3130,7 @@ function gasTail(){var m=String(GS||"").match(/\/s\/([^\/]+)\//);var id=m?m[1]:S
 function runGasDiag(){
   if(!GS){toast("請先設定 Google Apps Script URL");return}
   if(S.diagBusy)return;S.diagBusy=true;S.diag=[];S.diagAt=Date.now();render();
-  var res=[],sym=null,pf=calc(),i,dead=null,t0=Date.now();for(i=0;i<pf.op.length;i++){if(!isTW(pf.op[i].s)){sym=pf.op[i].s;break}}sym=sym||"SPY";
+  var res=[],sym=null,pf=calc(),i,dead=null,t0=Date.now(),night=!!overnightStart(t0);for(i=0;i<pf.op.length;i++){if(!isTW(pf.op[i].s)){sym=pf.op[i].s;break}}sym=sym||"SPY";
   function push(o){res.push(o);S.diag=res.slice();render()}
   function secs(t){return((Date.now()-t)/1000).toFixed(1)}
   function step(name,url,ms,fmt,isPing){var t1=Date.now();
