@@ -847,6 +847,57 @@ class PortfolioTests(unittest.TestCase):
         self.assertEqual(ytd([["2026-12-31", 10], ["2027-01-04", 40], ["2027-02-01", 60]]),
                          ["2026-12-31", "2027-01-04", "2027-02-01"])
 
+    def test_taiwan_quote_without_a_new_print_keeps_todays_price(self):
+        p = self.page
+        p.wait_for_function("S.synced && !S.syncing && !S.pBusy && !S._syT")
+        p.clock.set_fixed_time("2026-11-20T10:00:00+08:00")
+        reply = {}
+        p.route("**/gas?action=twprice**", lambda route: route.fulfill(json=reply))
+        def refresh(quote, held):
+            reply.clear(); reply.update(quote)
+            return p.evaluate("""async held => {
+                if(!S.tr.some(t=>t.symbol==='2330'))storeTrades(S.tr.concat({...S.tr[0],id:'tw',symbol:'2330',cur:'TWD'}));
+                if(held)S.pr['2330']=held;else delete S.pr['2330'];
+                S._twAtt={};sv('pt_twatt',{});
+                await new Promise(done => {fetchPrices(false);const w=()=>S.pBusy?setTimeout(w,20):done();setTimeout(w,20)});
+                const q=S.pr['2330'];return q?[q.p,!!q.lastOnly]:null}""", held)
+        now = 1795140000  # 2026-11-20 10:00 Taipei
+        earlier = {"p": 1050, "pc": 1040, "qt": now - 60, "at": now * 1000 - 60000, "src": "fh"}
+        last_only = {"ok": True, "price": 1040, "yesterday": 1040, "traded": False, "ts": now}
+        self.assertEqual(refresh(last_only, earlier), [1050, False])
+        self.assertEqual(refresh(last_only, None), [1040, True])
+        self.assertEqual(refresh(last_only, {**earlier, "qt": now - 86400}), [1040, True])
+        self.assertEqual(refresh({**last_only, "price": 1060, "traded": True}, earlier), [1060, False])
+        self.assertEqual(refresh({"ok": True, "price": 1045, "yesterday": 1040}, earlier), [1045, False])
+
+    def test_cloud_rows_are_validated_and_screen_text_escaped(self):
+        p = self.page
+        p.wait_for_function("S.synced && !S.syncing && !S.pBusy && !S._syT")
+        results = p.evaluate("""() => {
+          const ok={trades:JSON.stringify(S.tr),del:'{}',prices:'{}',history:'[]'};
+          const bad=(o)=>{try{cloudBook({...ok,...o});return 'accepted'}catch(e){return e.kind}};
+          return [bad({}),bad({trades:JSON.stringify([{...S.tr[0],id:"x');alert(1);//"}])}),
+            bad({trades:JSON.stringify([{...S.tr[0],symbol:'<img src=x>'}])}),
+            bad({prices:JSON.stringify({'@account:repay':{kind:'repay',at:1}})}),
+            bad({prices:JSON.stringify({"@account:x'y":{voided:true,at:1}})})]
+        }""")
+        self.assertEqual(results, ["accepted", "data", "data", "data", "data"])
+        odd_id = "q'1\\\"<b>"
+        p.evaluate("""id => {
+          S.tr=S.tr.concat({...S.tr[0],id,symbol:"<i>X'Y</i>"});S.trF={r:'all',s:'all',q:''};set({v:'trades'});
+        }""", odd_id)
+        rows = p.locator("#tradeResults")
+        expect(rows).to_contain_text("<i>X'Y</i>")
+        self.assertEqual(rows.locator("i").count(), 0)
+        rows.locator(".card").filter(has_text="<i>X'Y</i>").get_by_role("button", name="🗑").click()
+        self.assertEqual(p.evaluate("S.del&&S.del.id"), odd_id)
+        p.evaluate("set({del:null,v:'health'})")
+        health = p.locator("#app")
+        expect(health).to_contain_text("<i>X'Y</i>")
+        self.assertEqual(health.locator("i").count(), 0)
+        health.get_by_text("<i>X'Y</i>").first.click()
+        self.assertEqual(p.evaluate("[S.v,S.trF.s]"), ["trades", "<i>X'Y</i>"])
+
     def test_2027_fee_schedule_adds_finra_taf_to_sells(self):
         p = self.page
         fees = p.evaluate("""() => {

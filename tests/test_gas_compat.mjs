@@ -48,7 +48,7 @@ function post(trades, del = {}, prices = {}) {
 }
 function read() { return server.doGet({ parameter: { action: "read" } }); }
 const buy = { id: "original", symbol: "TEST", action: "buy", qty: 1, price: 10, date: "2026-01-01" };
-assert.equal(server.doGet({ parameter: { action: "ping" } }).version, "v14");
+assert.equal(server.doGet({ parameter: { action: "ping" } }).version, "v14.1");
 assert.equal(post([buy]).ok, true);
 const other = { ...buy, id: "other", price: 12 };
 assert.equal(post([other]).n, 2);
@@ -170,15 +170,20 @@ assert.ok(!postHistory([{...todayRow,u:602}]).wrote.includes("C"));
 // With the UTC date the Dec 11 row looked like a past day, so every sync rewrote history.
 assert.ok(postHistory([{...todayRow,u:603}], "2026-12-12").wrote.includes("C"));
 // Listed and OTC boards are asked for together; whichever has the code answers.
-let twUrl = "";
-server.UrlFetchApp = {fetch: url => { twUrl = url; return {getContentText: () => JSON.stringify({msgArray:[
-  {ex:"otc",c:"00679B",z:"-",y:"28.15"}]})}; }};
+let twUrl = "", twOpts = null;
+const misReply = (body, code = 200) => ({getResponseCode: () => code, getContentText: () => JSON.stringify(body)});
+server.UrlFetchApp = {fetch: (url, opts) => { twUrl = url; twOpts = opts; return misReply({msgArray:[
+  {ex:"otc",c:"00679B",z:"28.40",y:"28.15",tlong:"1796970600000"}]}); }};
 let tw = server.doGet({parameter:{action:"twprice",sym:"00679b"}});
 assert.ok(twUrl.includes("tse_00679B.tw") && twUrl.includes("%7Cotc_00679B.tw"));
-assert.deepEqual([tw.ok, tw.price, tw.yesterday, tw.board], [true, 28.15, 28.15, "otc"]);
-server.UrlFetchApp = {fetch: () => ({getContentText: () => JSON.stringify({msgArray:[{ex:"tse",z:"1050",y:"1040"}]})})};
+assert.equal(twOpts.muteHttpExceptions, true);
+assert.deepEqual([tw.ok, tw.price, tw.yesterday, tw.traded, tw.ts, tw.board], [true, 28.40, 28.15, true, 1796970600, "otc"]);
+// No trade printed in this snapshot: yesterday's close, flagged so the page keeps today's earlier print.
+server.UrlFetchApp = {fetch: () => misReply({msgArray:[{ex:"tse",z:"-",y:"1040",tlong:"1796970605000"}]})};
 tw = server.doGet({parameter:{action:"twprice",sym:"2330"}});
-assert.deepEqual([tw.price, tw.yesterday], [1050, 1040]);
+assert.deepEqual([tw.ok, tw.price, tw.yesterday, tw.traded, tw.ts], [true, 1040, 1040, false, 1796970605]);
+server.UrlFetchApp = {fetch: () => misReply("busy", 503)};
+assert.equal(server.doGet({parameter:{action:"twprice",sym:"2330"}}).ok, false);
 assert.equal(server.doGet({parameter:{action:"twprice",sym:"2330.tw&x=1"}}).ok, false);
 // YTD: Yahoo .TW, then .TWO for OTC codes, before the TWSE fallback.
 const yahooTried = [];
@@ -193,6 +198,14 @@ const ytd = server.doGet({parameter:{action:"ytd",sym:"6488",mkt:"tw",year:"2027
 assert.deepEqual(yahooTried, ["6488.TW","6488.TWO"]);
 assert.deepEqual([ytd.ok, ytd.price, ytd.ticker, ytd.baselineDate], [true, 180.5, "6488.TWO", "2026-12-31"]);
 assert.equal(ytd.tried[0].src, "yahoo 6488.TW");
+// The TWSE fallback only takes a plain Taiwan code.
+const twseUrls = [];
+server.UrlFetchApp = {fetch: url => { if (url.includes("twse.com.tw")) twseUrls.push(url);
+  return {getResponseCode:()=>404,getContentText:()=>""}; }};
+server.doGet({parameter:{action:"ytd",sym:"2330&date=1",mkt:"tw",year:"2027"}});
+assert.deepEqual(twseUrls, []);
+server.doGet({parameter:{action:"ytd",sym:"00679B",mkt:"tw",year:"2027"}});
+assert.ok(twseUrls[0].endsWith("&stockNo=00679B"));
 const ticker="TSLL261127C00010000", printTs=Date.parse("2026-11-23T20:59:41Z")/1000;
 server.UrlFetchApp={fetchAll:requests=>{
   assert.equal(requests.length,1);
@@ -225,4 +238,4 @@ assert.equal(prices.TEST.p,20);
 delete quote.overnightMarketTime;
 server.addNightPrices(["TEST"],prices);
 assert.equal(prices.TEST.p,20);
-console.log("GAS v14 OK — sync, history rules, Taiwan dates, OTC quotes, restore, wallet, Cathay holdings, option quotes and overnight prices");
+console.log("GAS v14.1 OK — sync, history rules, Taiwan dates, OTC quotes, restore, wallet, Cathay holdings, option quotes and overnight prices");

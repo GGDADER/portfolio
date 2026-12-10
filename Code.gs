@@ -1,5 +1,5 @@
 var SHEET_NAME = 'Data';
-var GAS_VERSION = 'v14';
+var GAS_VERSION = 'v14.1';
 
 function doGet(e) {
   var action = (e.parameter.action || '').toString();
@@ -118,16 +118,21 @@ function readData() {
 }
 
 /* One request asks for both the listed (tse_) and the OTC/TPEx (otc_) board; only the
-   board that trades the code answers with a quote. */
+   board that trades the code answers with a quote. "z" is "-" while no trade has printed in
+   the current snapshot: price then falls back to yesterday's close and traded is false, so
+   the page can keep an earlier trade price from today. ts is the quote time (tlong). */
 function getTWPrice(sym) {
   try {
     sym = String(sym || '').toUpperCase();
     if (!/^\d{4,6}[A-Z]?$/.test(sym)) return jsonOut({ok:false,price:0});
     var url = 'https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=tse_' + sym + '.tw%7Cotc_' + sym + '.tw';
-    var r = JSON.parse(UrlFetchApp.fetch(url).getContentText()), list = r.msgArray || [];
+    var resp = UrlFetchApp.fetch(url, {muteHttpExceptions:true});
+    if (resp.getResponseCode() !== 200) return jsonOut({ok:false,price:0,http:resp.getResponseCode()});
+    var r = JSON.parse(resp.getContentText()), list = r.msgArray || [];
     for (var i = 0; i < list.length; i++) {
-      var d = list[i], p = parseFloat(d.z) || parseFloat(d.y), y = parseFloat(d.y) || 0;
-      if (p > 0) return jsonOut({ok:true,price:p,yesterday:y,board:d.ex || ''});
+      var d = list[i], z = parseFloat(d.z), y = parseFloat(d.y) || 0, traded = z > 0;
+      if (traded || y > 0) return jsonOut({ok:true,price:traded ? z : y,yesterday:y,traded:traded,
+        ts:Math.floor((+d.tlong || 0) / 1000),board:d.ex || ''});
     }
     return jsonOut({ok:true,price:0,yesterday:0});
   } catch(err) { return jsonOut({ok:false,price:0}); }
@@ -185,9 +190,9 @@ function getYtd(sym, mkt, year) {
   } catch(err) { tried.push({src:'yahoo '+yhSym, reason:'err: '+err.message}); }
 
   // ---------- 2. TWSE STOCK_DAY (TW only) ----------
-  if (mkt === 'tw') {
+  if (mkt === 'tw' && /^\d{4,6}[A-Z]?$/i.test(String(sym))) {
     try {
-      var turl = 'https://www.twse.com.tw/exchangeReport/STOCK_DAY?response=json&date=' + prevY + '1201&stockNo=' + sym;
+      var turl = 'https://www.twse.com.tw/exchangeReport/STOCK_DAY?response=json&date=' + prevY + '1201&stockNo=' + encodeURIComponent(sym);
       var tresp = UrlFetchApp.fetch(turl, {muteHttpExceptions:true});
       var tcode = tresp.getResponseCode();
       if (tcode === 200) {
