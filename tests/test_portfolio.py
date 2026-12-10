@@ -821,6 +821,32 @@ class PortfolioTests(unittest.TestCase):
         p.locator("#opt_fee_reset").click()
         expect(p.locator("#opt_fee")).to_have_value("10.73")
 
+    def test_connection_test_runs_every_step(self):
+        p = self.page
+        p.wait_for_function("S.synced && !S.syncing && !S.pBusy && !S._syT")
+        for clock, night in (("2026-11-20T01:23:45+08:00", False), ("2026-11-20T10:00:00+08:00", True)):
+            p.clock.set_fixed_time(clock)
+            with p.expect_request(lambda r: "action=quotes" in r.url and "syms=DEMO" in r.url) as req:
+                p.evaluate("S.diagBusy=false;runGasDiag()")
+            p.wait_for_function("!S.diagBusy")
+            self.assertEqual("night=1" in req.value.url, night)
+            self.assertEqual(p.evaluate("S.diag.map(r=>r.n)"),
+                             ["網路（非 Google 網站）", "連到 Apps Script", "即時報價（經 GAS）", "讀取雲端資料"])
+
+    def test_ytd_pnl_uses_the_same_year_end_row_as_annual_close(self):
+        p = self.page
+        p.wait_for_function("S.synced && !S.syncing && !S.pBusy && !S._syT")
+        p.clock.set_fixed_time("2027-03-01T12:00:00+08:00")
+        def ytd(points):
+            return p.evaluate("""points => {
+                sv(HK, points.map(([d,pnl]) => ({d,u:1000+pnl,ci_u:1000})));
+                setChartView('pnl'); return getChartData('YTD').map(h=>h.d);
+            }""", points)
+        self.assertEqual(ytd([["2026-12-30", 0], ["2026-12-31", 10], ["2027-01-01", 40], ["2027-02-01", 60]]),
+                         ["2027-01-01", "2027-02-01"])
+        self.assertEqual(ytd([["2026-12-31", 10], ["2027-01-04", 40], ["2027-02-01", 60]]),
+                         ["2026-12-31", "2027-01-04", "2027-02-01"])
+
     def test_2027_fee_schedule_adds_finra_taf_to_sells(self):
         p = self.page
         fees = p.evaluate("""() => {
