@@ -302,6 +302,7 @@ class PortfolioTests(unittest.TestCase):
         })()""")
         self.assertEqual(order[-1], "cash")
         self.assertLess(order.index("hold"), order.index("toggle"))
+        p.wait_for_function("S.synced && !S.syncing && !S.pBusy && !S._syT")
         p.reload()
         expect(p.get_by_role("region", name="國泰複委託持倉")).to_have_count(0)
         if os.getenv("SHOT"):
