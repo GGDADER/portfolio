@@ -281,7 +281,7 @@ html,body{font-family:-apple-system,'SF Pro Display','Noto Sans TC',system-ui,sa
 /* ============================================================
    ===============  設定區（要改參數改這裡）  ==================
    ============================================================ */
-var APP_VER="v10.21";       /* 本檔版本，改動時請一併更新 */
+var APP_VER="v10.21.1";       /* 本檔版本，改動時請一併更新 */
 var GAS_VER="v14.1";         /* 需搭配的 Apps Script 版本（?action=ping 可驗證）*/
 
 /* 網路逾時與輪詢間隔（毫秒）。任何一次「更新報價」都不會超過 REFRESH_TIMEOUT_MS，
@@ -2586,6 +2586,19 @@ function holdingBreakEven(pos,realized){
   if(remaining<=tolerance)return 0;
   return remaining/(pos.q*(pos.cur==="TWD"?1000:1));
 }
+function holdingPnlView(pos,price,mode){
+  var unit=pos.cur==="TWD"?1000:1;
+  if(!price)return {amount:null,pct:null,label:"未實現"};
+  var value=price*unit*pos.q;
+  if(mode==="breakeven"){
+    var be=holdingBreakEven(pos);
+    if(be!=null){
+      var remaining=pos.c-pos.realized,amount=value-remaining;
+      return {amount:amount,pct:be>0?((price-be)/be)*100:null,label:be>0?"對回本價":"已回本"};
+    }
+  }
+  return {amount:value-pos.c,pct:((price*unit-pos.avg)/pos.avg)*100,label:"未實現"};
+}
 function holdingCostValue(pos,mode){
   if(mode==="basis")return H(holdingPrice((pos.c/pos.q)/(pos.cur==="TWD"?1000:1),pos.cur));
   var value=holdingBreakEven(pos);
@@ -3911,7 +3924,7 @@ function render(passive){try{
       h+='</div></div>';
       if(showStrategies)h+=strategyOverview(pf);
       else if(visibleHoldings.length){
-        h+='<p class="cost-note">'+(showBreakEven?"累計回本價含同一標的歷次賣出的損益。":"持倉均價含買入手續費。")+(pf.cathay.length?" 股數合計 IBKR 與國泰，成本與損益依交易帳本計算。":"")+'</p>';
+        h+='<p class="cost-note">'+(showBreakEven?"累計回本價含同一標的歷次賣出的損益，右側損益改以回本價計算。":"持倉均價含買入手續費。")+(pf.cathay.length?" 股數合計 IBKR 與國泰，成本與損益依交易帳本計算。":"")+'</p>';
       }else h+='<p class="cost-note">目前沒有顯示中的現貨持倉。</p>';
       var opsSorted=showStrategies?[]:visibleHoldings.slice().sort(function(a,b){return toDisp(b.value,b.cur)-toDisp(a.value,a.cur)});
       for(var i=0;i<opsSorted.length;i++){
@@ -3922,7 +3935,8 @@ function render(passive){try{
         }
         var p=gp(x.s),tw=x.cur==="TWD",ps=moneySign(x.cur),f=tw?fmTW:fm;
         var u=p?(p*(tw?1000:1)-x.avg)*x.q:null,rt=p?((p*(tw?1000:1)-x.avg)/x.avg)*100:null;
-        var pc=u!=null?(u>=0?"var(--up)":"var(--down)"):"var(--muted)",tCol=tickerColor(x.s);
+        var shown=holdingPnlView(x,p,S.costView),su=shown.amount,srt=shown.pct;
+        var pc=su!=null?(su>=0?"var(--up)":"var(--down)"):"var(--muted)",tCol=tickerColor(x.s);
         h+='<div class="hold" onclick="S.det=\''+x.s+'\';S.pv=\'\';set({v:\'det\'})">';
         h+='<div class="hold-top">';
         h+='<div class="hold-logo" style="background:'+tCol+'22;color:'+tCol+'">'+(tw?'🇹🇼':x.cur==="JPY"?'🇯🇵':x.s.charAt(0))+'</div>';
@@ -3930,8 +3944,8 @@ function render(passive){try{
         h+='<div class="hold-meta hold-prices"><span>'+quantity+'</span><span class="hold-cost">'+costLabel+' '+holdingCostValue(x,S.costView)+'</span></div>';
         if(Math.abs(row.q-x.q)>QE)h+='<div class="hold-meta">有成交紀錄 '+H(fmQ(x.q*cathayUnits(x))+' 股')+'</div>';
         h+='<div class="hold-meta hold-prices hold-quote"><span>'+(p?'現價 '+holdingPrice(p,x.cur):'尚無報價')+'</span>'+(p?sessBadge(x.s):'')+'</div></div>';
-        h+='<div class="hold-right"><div class="hold-pnl" style="color:'+pc+'">'+H(u!=null?(u>=0?"+":"-")+ps+f(Math.abs(u)):ps+f(x.c))+'</div>';
-        h+='<div class="hold-pnlp" style="color:'+pc+'">'+(rt!=null?'未實現 '+H((rt>=0?"+":"")+fm(rt)+"%"):'持倉總成本')+'</div></div>';
+        h+='<div class="hold-right"><div class="hold-pnl" style="color:'+pc+'">'+H(su!=null?(su>=0?"+":"-")+ps+f(Math.abs(su)):ps+f(x.c))+'</div>';
+        h+='<div class="hold-pnlp" style="color:'+pc+'">'+(su!=null?shown.label+(srt!=null?' '+H((srt>=0?"+":"")+fm(srt)+"%"):''):'持倉總成本')+'</div></div>';
         h+='</div>';
 
         /* Row 2: today + YTD comparison */

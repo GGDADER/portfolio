@@ -1237,13 +1237,18 @@ class PortfolioTests(unittest.TestCase):
         expect(basis).to_have_attribute("aria-pressed", "true")
         expect(card.locator(".hold-cost")).to_have_text("持倉均價 $14.00")
         expect(card.locator(".hold-quote")).to_contain_text("現價 $22.00")
-        totals = card.locator(".hold-right").inner_text()
+        expect(card.locator(".hold-pnl")).to_have_text("+$24.00")
+        expect(card.locator(".hold-pnlp")).to_have_text("未實現 +57.14%")
         ledger = p.evaluate("JSON.stringify(S.tr)")
         breakeven.click()
         expect(breakeven).to_have_attribute("aria-pressed", "true")
         expect(card.locator(".hold-cost")).to_have_text("累計回本價 $11.00")
         expect(card.locator(".hold-quote")).to_contain_text("現價 $22.00")
-        self.assertEqual(card.locator(".hold-right").inner_text(), totals)
+        expect(card.locator(".hold-pnl")).to_have_text("+$33.00")
+        expect(card.locator(".hold-pnlp")).to_have_text("對回本價 +100.00%")
+        expect(p.locator(".cost-note")).to_contain_text("右側損益改以回本價計算")
+        right = card.locator(".hold-right").bounding_box()
+        self.assertLessEqual(right["x"] + right["width"], p.viewport_size["width"])
         self.assertEqual(p.evaluate("JSON.stringify(S.tr)"), ledger)
         self.assertTrue(group.evaluate("""g=>[...g.querySelectorAll('button')].every(b=>{
             const box=b.getBoundingClientRect();
@@ -1268,9 +1273,12 @@ class PortfolioTests(unittest.TestCase):
         expect(card.locator(".hold-cost .blur")).to_have_count(1)
         basis.click()
         expect(card.locator(".hold-cost .blur")).to_have_text("$14.00")
+        p.locator(".hdr .hib").first.click()
+        expect(card.locator(".hold-pnlp")).to_have_text("未實現 +57.14%")
         self.assertEqual(p.evaluate("ld('pt_holding_cost','')"), "basis")
 
     def test_holding_cost_realized_gains_units_and_missing_buys(self):
+        self.maxDiff = None
         actual = self.page.evaluate("""() => {
           const book=S.tr, base=book[0];
           const row=(symbol,action,qty,price,fee,index,cur='USD',type='stock')=>({
@@ -1298,6 +1306,11 @@ class PortfolioTests(unittest.TestCase):
             S.tr=book.map(t=>({...t,lots:[]}));
             const average=calc().op[0];
             display.average=[holdingCostValue(average,'basis'),holdingCostValue(average,'breakeven')];
+            const view=(pos,price)=>['basis','breakeven'].map(m=>{const v=holdingPnlView(pos,price,m);
+              return [v.amount==null?null:Math.round(v.amount*100)/100,v.pct==null?null:Math.round(v.pct*100)/100,v.label]});
+            display.pnl=Object.fromEntries(pf.op.filter(pos=>['GAIN','FREE','GAP','2345'].includes(pos.s))
+              .map(pos=>[pos.s,view(pos,{GAIN:25,FREE:22,GAP:15,2345:25}[pos.s])]));
+            display.pnl.noQuote=view(pf.op[0],0);
             return display;
           } finally {S.tr=book}
         }""")
@@ -1306,7 +1319,14 @@ class PortfolioTests(unittest.TestCase):
             "FREE": ["$10.00", "已回本"], "EVEN": ["$10.00", "已回本"],
             "GAP": ["$12.00", "待補買入紀錄"], "repaired": "$11.00",
             "2345": ["NT$30.04", "NT$23.43"], "4444.T": ["¥2,004.00", "¥2,208.50"],
-            "COIN": ["$0.00004", "$0.00002"], "average": ["$15.50", "$11.00"]
+            "COIN": ["$0.00004", "$0.00002"], "average": ["$15.50", "$11.00"],
+            "pnl": {
+                "GAIN": [[-28, -18.3, "未實現"], [29, 30.21, "對回本價"]],
+                "FREE": [[12, 120, "未實現"], [33, None, "已回本"]],
+                "GAP": [[9, 25, "未實現"], [9, 25, "未實現"]],
+                "2345": [[-1512, -16.78, "未實現"], [470, 6.69, "對回本價"]],
+                "noQuote": [[None, None, "未實現"], [None, None, "未實現"]]
+            }
         })
 
     def seed_strategy(self):
