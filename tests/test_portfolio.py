@@ -277,6 +277,83 @@ class PortfolioTests(unittest.TestCase):
         expect(result).to_contain_text("待完整估值")
         expect(result).not_to_contain_text("本年損益")
 
+    def test_carry_in_books_prior_year_and_nets_later_sales(self):
+        p = self.page
+        self.empty_custom_book()
+        p.evaluate("""() => {
+            storeTrades([
+                {id:'open',symbol:'DEMO',type:'stock',action:'buy',qty:10,price:100,date:'2026-02-01',cur:'USD'},
+                {id:'late',symbol:'DEMO',type:'stock',action:'buy',qty:10,price:150,date:'2026-03-01',cur:'USD'},
+                {id:'s1',symbol:'DEMO',type:'stock',action:'sell',qty:10,price:160,date:'2026-04-01',cur:'USD'}]);
+            sv(HK,[{d:'2026-02-01',u:1500,ci_u:1000},{d:'2026-11-19',u:1400,ci_u:1250}]);
+            S.cur='USD'; S.chartRange='YTD'; setChartView('pnl');
+        }""")
+        card = p.locator(".perf-card")
+        years = card.get_by_role("region", name="年度淨損益")
+        expect(years).to_contain_text("2026-02-01 記帳起點已有累積淨損益 +$500.00，可設定為 2025 期初帶入")
+        expect(years).to_contain_text("2026 02-01 起-$350.00 (-20.00%)")
+        years.get_by_role("button", name="設定 2025 期初帶入").click()
+        form = p.locator("form")
+        expect(form).to_contain_text("DEMO · 10 股 @ $100.00 · 2026-02-01")
+        expect(form.locator("input[data-lot='late']")).to_have_count(0)
+        form.locator("input[data-lot='open']").fill("500")
+        result = p.get_by_role("region", name="期初帶入合計")
+        expect(result).to_contain_text("帶入合計US$500.00")
+        expect(result).to_contain_text("與起點相符")
+        expect(result).to_contain_text("估算報酬率+50.00%")
+        self.assertTrue(result.evaluate("el => el.scrollWidth <= el.clientWidth"))
+        p.get_by_role("button", name="儲存", exact=True).click()
+        expect(years).to_contain_text("2026 年初至今-$350.00 (-20.00%)")
+        expect(years).to_contain_text("2025 期初帶入+$500.00 (+50.00%)")
+        expect(years.get_by_role("button", name="修改 2025 期初帶入")).to_be_visible()
+        self.assertTrue(years.evaluate("el => el.scrollWidth <= el.clientWidth"))
+        self.assertTrue(p.evaluate("""() => {
+            const key=yearKey('carryIn',2025),ok=validAccountEntry;
+            const item={symbol:'DEMO',lot:'open',amount:1};
+            const b=parseImport(JSON.stringify(backupData()));
+            return b.accounts[key].items[0].amount===500 && !accountEvents(S.pr).some(e=>e.kind==='carryIn') &&
+                ok({kind:'carryIn',year:2025,at:1,items:[item]},key) &&
+                !ok({kind:'carryIn',year:2025,at:1,items:[item,item]},key) &&
+                !ok({kind:'carryIn',year:2025,at:1,items:[]},key) &&
+                !ok({kind:'carryIn',year:2024,at:1,items:[item]},key);
+        }"""))
+
+        p.evaluate("set({v:'closed'})")
+        total = p.locator(".card").filter(has_text="已實現盈虧合計")
+        expect(total).to_contain_text("+$600.00")
+        expect(p.locator("#app")).to_contain_text("交易統計 · 1 筆")
+        expect(p.locator("#app")).to_contain_text("2025 期初帶入")
+        expect(p.locator("#app")).to_contain_text("已扣除當年列入的 $250.00")
+        p.locator("select.inp").first.select_option("y2025")
+        expect(total).to_contain_text("+$500.00")
+        expect(p.locator(".hold")).to_have_count(1)
+        expect(p.locator(".hold")).to_contain_text("2025 期初帶入 · 10 股 @ $100.00")
+        expect(p.locator(".hold")).to_contain_text("+50.00%")
+        p.locator("select.inp").first.select_option("ytd")
+        expect(total).to_contain_text("+$100.00")
+        p.locator(".hold").first.click()
+        app = p.locator("#app")
+        expect(app).to_contain_text("原始實現損益+$350.00")
+        expect(app).to_contain_text("扣除 2025 期初帶入-$250.00")
+        expect(app).to_contain_text("實現損益（2026 年起）+$100.00")
+        expect(app).to_contain_text("計算成本$1,500.00")
+        expect(app).not_to_contain_text("年化報酬")
+        self.assertTrue(p.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+
+        p.evaluate("S.clF.r='y2025';S.clIdx=null;set({v:'closed'})")
+        p.locator(".hold").first.click()
+        expect(app).to_contain_text("2025 年度損益+$500.00")
+        expect(app).to_contain_text("每股帶入+$50.00")
+        p.get_by_role("button", name="修改 2025 期初帶入").click()
+        expect(p.locator("input[data-lot='open']")).to_have_value("500")
+        p.once("dialog", lambda dialog: dialog.accept())
+        p.get_by_role("button", name="移除 2025 期初帶入").click()
+        expect(p.locator(".section-label").filter(has_text="CLOSED")).to_contain_text("(0/1)")
+        p.locator("select.inp").first.select_option("all")
+        expect(total).to_contain_text("+$350.00")
+        self.assertIsNone(p.evaluate("yearRecord('carryIn',2025)"))
+        self.assertEqual(p.evaluate("S.pr[yearKey('carryIn',2025)].voided"), True)
+
     def test_cathay_card_hidden_by_default_and_cash_at_bottom(self):
         p = self.page
         self.empty_custom_book()

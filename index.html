@@ -211,6 +211,12 @@ html,body{font-family:-apple-system,'SF Pro Display','Noto Sans TC',system-ui,sa
 .asset-line small,.split-check small{display:block;font-size:12px;color:var(--muted);margin:3px 0}
 .asset-line strong{display:block;font-size:16px;overflow-wrap:anywhere}
 .asset-link{border:0;background:transparent;font:inherit;font-size:13px;font-weight:600;color:var(--blue);cursor:pointer;min-height:44px;padding:0 4px}
+.year-perf{border-top:1px solid var(--border);margin-top:12px;padding-top:4px;min-width:0}
+.year-perf-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.year-row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;font-size:13px;font-weight:700;min-width:0}
+.year-row>span{white-space:nowrap}
+.year-row small{font-size:11px;font-weight:600;color:var(--muted)}
+.year-row>span:last-child small{color:inherit}
 .ct-row{width:100%;background:transparent;border:0;border-top:1px solid var(--border);text-align:left;color:var(--text);font:inherit;cursor:pointer}
 .ct-row strong{text-align:right}
 .ct-values{display:block;margin:0 0 0 auto}
@@ -281,7 +287,7 @@ html,body{font-family:-apple-system,'SF Pro Display','Noto Sans TC',system-ui,sa
 /* ============================================================
    ===============  設定區（要改參數改這裡）  ==================
    ============================================================ */
-var APP_VER="v10.21.1";       /* 本檔版本，改動時請一併更新 */
+var APP_VER="v10.22";       /* 本檔版本，改動時請一併更新 */
 var GAS_VER="v14.1";         /* 需搭配的 Apps Script 版本（?action=ping 可驗證）*/
 
 /* 網路逾時與輪詢間隔（毫秒）。任何一次「更新報價」都不會超過 REFRESH_TIMEOUT_MS，
@@ -900,6 +906,14 @@ function validAccountEntry(e,key){
     if(e.kind==="yearClose")return Number.isFinite(e.amount);
     return (e.amount===null||Number.isFinite(e.amount))&&(e.flow===null||Number.isFinite(e.flow));
   }
+  if(e.kind==="carryIn"){
+    if(!Number.isInteger(e.year)||e.year<1900||e.year>9999||key!==yearKey("carryIn",e.year))return false;
+    var lotIds=new Set();
+    return Array.isArray(e.items)&&e.items.length>0&&e.items.length<=50&&e.items.every(function(x){
+      if(!x||!snapshotSymbol(x.symbol)||!validTradeId(x.lot)||!Number.isFinite(x.amount)||lotIds.has(String(x.lot)))return false;
+      lotIds.add(String(x.lot));return true;
+    });
+  }
   if(!validTradeDay(e.date)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(e.tm))return false;
   if(e.recordedAt!=null&&!Number.isFinite(e.recordedAt))return false;
   if(e.seen!=null&&(!Array.isArray(e.seen)||!e.seen.every(validTradeId)))return false;
@@ -920,7 +934,7 @@ function validAccountEntry(e,key){
 }
 function snapshotSymbol(s){return typeof s==="string"&&/^[A-Z0-9][A-Z0-9.-]{0,19}$/.test(s)&&validSymbol(s)}
 function accountEvents(prices){
-  return Object.entries(accountEntries(prices)).filter(function(pair){return validAccountEntry(pair[1],pair[0])&&!pair[1].voided&&pair[1].kind!=="yearCapital"&&pair[1].kind!=="yearClose"})
+  return Object.entries(accountEntries(prices)).filter(function(pair){return validAccountEntry(pair[1],pair[0])&&!pair[1].voided&&pair[1].kind!=="yearCapital"&&pair[1].kind!=="yearClose"&&pair[1].kind!=="carryIn"})
     .map(function(pair){return Object.assign({},pair[1],{key:pair[0]})});
 }
 /* Preserve the original trade order within each minute. A balance entered just
@@ -1123,6 +1137,7 @@ function refreshCathayValue(){
 }
 function assetForm(){
   if(S.assetDraft.kind==="yearCapital")return annualForm(S.assetDraft);
+  if(S.assetDraft.kind==="carryIn")return carryForm(S.assetDraft);
   var d=S.assetDraft,ct=d.kind==="cathay",cash=d.kind==="wallet",h=formHead(cash?"修改現金餘額":ct?(d.editing?"修改國泰持股":"新增國泰持股"):"調整融資比例");
   if(cash){
     h+='<label>幣別<select id="wallet_cur" class="inp" onchange="setAssetCurrency(this.value)">'+walletCurrencies().map(function(c){return '<option'+(d.cur===c?' selected':'')+'>'+c+'</option>'}).join("")+'</select></label>';
@@ -1149,6 +1164,7 @@ function removeCathay(){
 function saveAssetForm(){
   var d=S.assetDraft;if(!d)return;
   if(d.kind==="yearCapital"){saveAnnualCapital(d);return}
+  if(d.kind==="carryIn"){saveCarryIn(d);return}
   var e=Object.assign(assetStamp(),{kind:d.kind,cur:d.cur}),key="@account:"+uid(),next=Object.assign({},S.pr);
   if(d.kind==="wallet"){
     var raw=String(d.amount).trim().replace(/,/g,"").replace(/^−/,"-");
@@ -2055,6 +2071,151 @@ function saveAnnualCapital(d){
   closeAssetForm();scheduleSync();toast(d.year+" 年度紀錄已儲存");
 }
 
+/* --- carried-in gains (期初帶入) ----------------------------------------------------------------
+   Gains made before the ledger begins have no trades behind them. A carryIn record books them to
+   that year, buy lot by buy lot, in the lot's own currency. A later sale then counts only what
+   the lot made after that year: every matched share hands back its share of the carried amount.
+   Holdings, cash and the cumulative 淨損益 line stay exactly as they were. */
+function carryInRecords(){
+  return Object.entries(accountEntries(S.pr)).filter(function(pair){var e=pair[1];return e&&e.kind==="carryIn"&&!e.voided&&validAccountEntry(e,pair[0])})
+    .map(function(pair){return pair[1]}).sort(function(a,b){return a.year-b.year});
+}
+function carryLot(id){var t=findTr(id);return t&&t.type!=="option"&&t.action==="buy"&&+t.qty>0&&(t.cur||"USD")!=="JPY"?t:null}
+function carryLots(){
+  var out=Object.create(null);
+  carryInRecords().forEach(function(r){r.items.forEach(function(x){var t=carryLot(x.lot);if(t)out[String(t.id)]={year:r.year,per:x.amount/+t.qty}})});
+  return out;
+}
+/* The closed list as shown: sales after a carried year net of the carried part, then one row per
+   carried lot dated on the last day of its year. Indices of the real sales match pf.cl. */
+function closedRecords(pf){
+  var lots=carryLots(),out=pf.cl.map(function(c){
+    if(c.option||!c.matches||!c.matches.length)return c;
+    var x=0,year=0;
+    c.matches.forEach(function(m){var L=lots[String(m.id)];if(L&&c.date>L.year+"-12-31"){x+=m.qty*L.per;year=Math.max(year,L.year)}});
+    return x?Object.assign({},c,{pnl:c.pnl-x,cb:c.cb+x,carry:x,carryYear:year,rawPnl:c.pnl,rawCb:c.cb}):c;
+  });
+  carryInRecords().forEach(function(r){r.items.forEach(function(x){
+    var t=carryLot(x.lot);if(!t)return;
+    out.push({carryIn:true,id:"carry-"+r.year+"-"+t.id,s:t.symbol,cur:t.cur||"USD",qty:+t.qty,price:+t.price,date:r.year+"-12-31",tm:"",
+      pnl:x.amount,cb:trGross(t)+trFee(t),fee:0,um:0,matches:[],year:r.year,lot:String(t.id),lotDate:dtLabel(t)});
+  })});
+  return out;
+}
+/* First history row with a usable net P&L, in USD: where the chart begins. */
+function ledgerStart(){
+  var hist=ld(HK,[]).slice().sort(function(a,b){return a.d<b.d?-1:1}),series=buildChartSeries(hist,"USD");
+  for(var i=0;i<series.length;i++)if(Number.isFinite(series[i].pnl))return Object.assign({r:hist[i].r||S.rate||32.5},series[i]);
+  return null;
+}
+function carryTotalUSD(items,rate){
+  return items.reduce(function(sum,x){var t=carryLot(x.lot);if(!t||!Number.isFinite(x.amount))return sum;return sum+(t.cur==="TWD"?x.amount/rate:x.amount)},0);
+}
+function carryRate(usd,start){var capital=start&&Number.isFinite(start.eq)?start.eq-usd:null;return capital>0?usd/capital*100:null}
+/* One row per year: carried years first, then each year of history. A year runs from its Jan 1
+   row (or the Dec 31 row before it, or its first row) to the next Jan 1 row (or its last row) --
+   the same endpoints as YTD and the annual close -- so consecutive years add up. */
+function yearlyPerformance(){
+  var hist=ld(HK,[]).slice().sort(function(a,b){return a.d<b.d?-1:1}),today=localDate(),cy=Number(today.slice(0,4));
+  var series=buildChartSeries(hist).filter(function(x){return Number.isFinite(x.pnl)&&x.d<=today}),by={},rows=[],start=ledgerStart(),carried={};
+  carryInRecords().forEach(function(r){
+    var usd=carryTotalUSD(r.items,start?start.r:S.rate);carried[r.year]=1;
+    rows.push({year:r.year,chg:toDisp(usd,"USD"),pct:carryRate(usd,start),carry:true});
+  });
+  series.forEach(function(x){by[x.d]=x});
+  Array.from(new Set(series.map(function(x){return x.d.slice(0,4)}))).sort().forEach(function(ys){
+    var y=Number(ys),inYear=series.filter(function(x){return x.d.slice(0,4)===ys});
+    var first=by[ys+"-01-01"]||by[(y-1)+"-12-31"]||inYear[0],last=(y<cy&&by[(y+1)+"-01-01"])||inYear[inYear.length-1];
+    var chg=last.pnl-first.pnl,capital=Number.isFinite(last.eq)?last.eq-chg:null;
+    rows.push({year:y,chg:chg,pct:capital>0?chg/capital*100:null,from:first.d,to:last.d,live:y===cy,
+      partial:first.d>ys+"-01-01"&&first.d!==(y-1)+"-12-31"&&!carried[y-1]});
+  });
+  return rows;
+}
+function yearlyPerformanceHtml(){
+  var rows=yearlyPerformance(),start=ledgerStart(),carry=carryInRecords();
+  if(!rows.length)return "";
+  var cyear=carry.length?carry[0].year:start?Number(start.d.slice(0,4))-1:null;
+  var h='<section class="year-perf" aria-label="年度淨損益"><div class="year-perf-head"><span class="perf-chg-label">年度淨損益</span>';
+  if(cyear)h+='<button type="button" class="asset-link" onclick="openCarryIn('+cyear+')">'+(carry.length?'修改':'設定')+' '+cyear+' 期初帶入</button>';
+  h+='</div>';
+  rows.slice().reverse().forEach(function(r){
+    var col=r.chg>=0?"var(--up)":"var(--down)",note=r.carry?"期初帶入":r.partial?r.from.slice(5)+" 起":r.live?"年初至今":"全年";
+    h+='<div class="year-row"><span><b>'+r.year+'</b> <small>'+note+'</small></span><span style="color:'+col+'">'+H(sgnD(r.chg))+
+      (r.pct!=null?' <small>('+H((r.pct>=0?"+":"")+fm(r.pct)+"%")+')</small>':'')+'</span></div>';
+  });
+  if(!carry.length&&start&&Math.abs(start.pnl)>=0.005)
+    h+='<p class="opt-note">'+esc(start.d)+' 記帳起點已有累積淨損益 '+H(sgnD(toDisp(start.pnl,"USD")))+'，可設定為 '+cyear+' 期初帶入。</p>';
+  return h+'</section>';
+}
+function openCarryIn(year,back){
+  year=Number(year);if(!Number.isInteger(year))return;
+  var saved=yearRecord("carryIn",year),amounts={};
+  if(saved)saved.items.forEach(function(x){amounts[String(x.lot)]=String(x.amount)});
+  S.clIdx=null;S.assetDraft={kind:"carryIn",year:year,back:back||"home",stamp:saved?saved.at:0,amounts:amounts};set({v:"assetForm"});
+}
+/* Buys made up to the first history row, plus any lot already in the record. */
+function carryCandidates(d){
+  var start=ledgerStart(),seen=new Set(),out=[];
+  S.tr.slice().sort(trCmp).forEach(function(t){
+    var id=String(t.id);
+    if(seen.has(id)||!carryLot(id))return;
+    if((start&&t.date<=start.d)||d.amounts[id]!=null){seen.add(id);out.push(t)}
+  });
+  return out;
+}
+function carryDraftItems(d){
+  return Object.keys(d.amounts).map(function(id){
+    var v=String(d.amounts[id]).trim().replace(/,/g,"").replace(/^−/,"-"),t=carryLot(id);
+    return v===""||!t?null:{symbol:t.symbol,lot:String(t.id),amount:Number(v)};
+  }).filter(Boolean);
+}
+function carryResult(d){
+  var start=ledgerStart(),items=carryDraftItems(d);
+  if(items.some(function(x){return !Number.isFinite(x.amount)}))return '<p class="opt-note">請輸入數字，虧損可填負數。</p>';
+  var usd=carryTotalUSD(items,start?start.r:S.rate),h=sr("帶入合計",assetMoney(usd,"USD"));
+  if(!start)return h;
+  var diff=usd-start.pnl,rate=carryRate(usd,start);
+  h+=sr(esc(start.d)+" 起點累積淨損益",assetMoney(start.pnl,"USD"));
+  h+='<p class="opt-note">'+(Math.abs(diff)<0.005?'與起點相符，'+d.year+' 年加上之後各年度，等於累積淨損益。':'與起點相差 '+assetMoney(diff,"USD")+'。')+'</p>';
+  if(items.length)h+=sr("估算報酬率",rate!=null?H((rate>=0?"+":"")+fm(rate)+"%"):"本金須大於零");
+  return h+'<p class="opt-note">估算報酬率＝帶入合計 ÷（'+esc(start.d)+' 合計淨值 − 帶入合計）。</p>';
+}
+function carryForm(d){
+  var lots=carryCandidates(d),h=formHead(d.year+" 期初帶入損益");
+  h+='<p class="opt-note">記帳前已有、沒有交易明細的損益。依買入批次填入 '+d.year+' 年度的損益（批次的幣別），會列在「平倉 → '+d.year+' 年」。之後賣出這些股數時，只計 '+(d.year+1)+' 年起的損益。持倉成本與累積淨損益不變。</p>';
+  if(!lots.length)h+='<p class="opt-note">記帳起點前沒有買入紀錄。</p>';
+  lots.forEach(function(t){
+    var tw=t.cur==="TWD",id=String(t.id);
+    h+='<label>'+esc(symbolLabel(t.symbol))+' · '+H(fmQ(+t.qty)+(tw?' 張':' 股'))+' @ '+moneySign(t.cur||"USD")+fmP(+t.price,tw)+' · '+esc(t.date)+
+      '<input class="inp" type="text" inputmode="decimal" data-lot="'+esc(id)+'" value="'+esc(d.amounts[id]!=null?d.amounts[id]:"")+'" placeholder="留白不帶入" oninput="updateCarryField(this.dataset.lot,this.value)"></label>';
+  });
+  h+='<section aria-label="期初帶入合計" id="carryResult">'+carryResult(d)+'</section><button type="submit" class="bp">儲存</button>';
+  if(d.stamp)h+='<button type="button" class="bs" onclick="clearCarryIn()">移除 '+d.year+' 期初帶入</button>';
+  return h+'</form></div></div>';
+}
+function updateCarryField(lot,value){
+  var d=S.assetDraft;d.amounts[lot]=value;d.dirty=true;
+  var box=document.getElementById("carryResult");if(box)box.innerHTML=carryResult(d);
+}
+function saveCarryIn(d){
+  var key=yearKey("carryIn",d.year),saved=yearRecord("carryIn",d.year);
+  if((saved?saved.at:0)!==d.stamp){alert("其他裝置已修改這一年的期初帶入，請重新開啟核對。");return}
+  var items=carryDraftItems(d),old=S.pr[key],at=Math.max(Date.now(),d.stamp+1,(old&&old.at||0)+1),next=Object.assign({},S.pr);
+  if(!items.length){if(!saved){alert("請至少填一筆批次損益。");return}next[key]={voided:true,at:at}}
+  else{
+    var entry={kind:"carryIn",year:d.year,items:items,at:at};
+    if(!validAccountEntry(entry,key)){alert("請核對各批次的損益金額。");return}
+    next[key]=entry;
+  }
+  if(!saveAccountPrices(next))return;
+  closeAssetForm();scheduleSync();toast(d.year+" 期初帶入已"+(items.length?"儲存":"移除"));
+}
+function clearCarryIn(){
+  var d=S.assetDraft;if(!d||!confirm("移除 "+d.year+" 期初帶入？平倉損益會改回依原始買入成本計算。"))return;
+  d.amounts={};saveCarryIn(d);
+}
+
 function getChartData(range,cf,ct){
   var hist=ld(HK,[]);if(!hist.length)return[];
   var series=buildChartSeries(hist),view=S.chartView||"mv",picked=[];
@@ -2847,7 +3008,10 @@ function closedStats(arr){
   var r={n:0,w:0,l:0,sw:0,sl:0,tot:0,best:null,worst:null,dsum:0,dn:0,yr:{}},i;
   for(i=0;i<arr.length;i++){var it=arr[i],c=it&&it.c?it.c:it;if(!c||isHidden(c.s))continue;
     if(!((c.qty||0)-(c.um||0)>QE))continue;
-    var v=toDisp(c.pnl,c.cur),ix=(it&&it.ix!=null)?it.ix:null;r.n++;r.tot+=v;
+    var v=toDisp(c.pnl,c.cur),ix=(it&&it.ix!=null)?it.ix:null;
+    /* a carried-in lot is a year's result, not a trade: it counts toward its year only */
+    if(c.carryIn){var CY=r.yr[c.year]||(r.yr[c.year]={n:0,w:0,v:0,cb:0});CY.carry=true;CY.v+=v;CY.cb+=toDisp(c.cb,c.cur);continue}
+    r.n++;r.tot+=v;
     if(c.pnl>=0){r.w++;r.sw+=v}else{r.l++;r.sl+=v}
     if(!r.best||v>r.best.v)r.best={v:v,s:c.s,d:c.date||"",ix:ix};
     if(!r.worst||v<r.worst.v)r.worst={v:v,s:c.s,d:c.date||"",ix:ix};
@@ -2882,7 +3046,7 @@ function closedStatsHtml(arr,range){
     h+='<div style="border-top:0.5px solid var(--border);margin-top:12px;padding-top:4px">';
     for(var i=0;i<ys.length;i++){var Y=st.yr[ys[i]],yc=Y.v>=0?UP:DN,key=ys[i]===cy?"ytd":"y"+ys[i];
       h+='<div onclick="S.clF.r=\''+key+'\';render()" style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;cursor:pointer;font-size:12px">';
-      h+='<span style="white-space:nowrap"><b>'+ys[i]+'</b> <span style="color:var(--muted);font-size:11px">'+Y.n+' 筆 · 勝率 '+H(Math.round(Y.w/Y.n*100)+"%")+'</span></span>';
+      h+='<span style="white-space:nowrap"><b>'+ys[i]+'</b> <span style="color:var(--muted);font-size:11px">'+(Y.n?Y.n+' 筆 · 勝率 '+H(Math.round(Y.w/Y.n*100)+"%"):'')+(Y.carry?(Y.n?' · ':'')+'期初帶入':'')+'</span></span>';
       h+='<span style="font-weight:700;color:'+yc+';white-space:nowrap">'+H(sgnD(Y.v))+(Y.cb>0&&!Y.short?' <span style="font-size:11px;font-weight:600">('+H((Y.v>=0?"+":"")+fm(Y.v/Y.cb*100)+"%")+')</span>':'')+' <span style="color:var(--dim)">›</span></span></div>'}
     h+='</div>'}
   return h+'</div>'}
@@ -3686,10 +3850,23 @@ function render(passive){try{
 
   /* === Closed-position detail === */
   if(S.v==="cldet"&&S.clIdx!=null){
-    var pf2=calc(),ci=S.clIdx;
-    if(ci<0||ci>=pf2.cl.length){S.v="home";S.clIdx=null;render();return}
-    var c=pf2.cl[ci];if(c.option){fin(optionClosedDetail(c));return}
+    var cls2=closedRecords(calc()),ci=S.clIdx;
+    if(ci<0||ci>=cls2.length){S.v="home";S.clIdx=null;render();return}
+    var c=cls2[ci];if(c.option){fin(optionClosedDetail(c));return}
     var tw=c.cur==="TWD",ps=moneySign(c.cur),f=tw?fmTW:fm,un=tw?"張":"股",mul=tw?1000:1;
+    if(c.carryIn){
+      var cg=c.pnl>=0,ccol=cg?"var(--up)":"var(--down)",cpct=c.cb>0?H((c.pnl/c.cb>=0?"+":"")+fm(c.pnl/c.cb*100)+"%"):"—";
+      h+='<div class="hdr"><button class="hib" style="width:auto;padding:0 8px;font-size:18px;color:var(--muted)" onclick="set({v:\'closed\',clIdx:null})">‹</button><div class="brand"><span class="brand-name">'+c.s+'</span></div><div style="width:36px"></div></div><div class="scr"><div class="cnt">';
+      h+='<div style="text-align:center;padding:14px 0 22px"><div style="font-size:28px;font-weight:700">'+c.s+'</div>';
+      h+='<div style="margin-top:10px"><span class="badge sell-bg" style="font-size:12px;padding:4px 12px">'+c.year+' 期初帶入</span></div>';
+      h+='<div style="font-size:28px;font-weight:700;color:'+ccol+';margin-top:14px;letter-spacing:-0.5px">'+H((cg?"+":"-")+ps+f(Math.abs(c.pnl)))+'</div>';
+      h+='<div style="font-size:14px;color:'+ccol+';margin-top:4px;font-weight:600">'+cpct+'</div></div>';
+      h+='<div class="card" style="padding:0;overflow:hidden;margin-bottom:10px">';
+      h+=sr("買入批次",H(fmQ(c.qty)+" "+un+" @ "+ps+fmP(c.price,tw)),"#fff")+sr("批次日期",esc(c.lotDate),"#fff")+sr("買入成本（含手續費）",H(ps+f(c.cb)),"#fff");
+      h+=sr(c.year+" 年度損益",H((cg?"+":"-")+ps+f(Math.abs(c.pnl))),ccol)+sr("報酬率",cpct,ccol)+sr("每"+un+"帶入",H((cg?"+":"-")+ps+fmP(Math.abs(c.pnl/(c.qty*mul)),tw)),"#fff");
+      h+='</div><p class="opt-note">記帳前的損益，沒有成交明細。這個批次在 '+(c.year+1)+' 年起賣出時，每'+un+'先扣除上面的帶入金額，只計之後的損益。</p>';
+      h+='<button type="button" class="bs" style="width:100%" onclick="openCarryIn('+c.year+',\'closed\')">修改 '+c.year+' 期初帶入</button>';
+      h+='</div></div>';fin(h);return}
     var g=c.pnl>=0,cl2=g?"var(--up)":"var(--down)",sellTotal=c.price*c.qty*mul,mQ=c.qty-(c.um||0),avgBuy=mQ>QE?c.cb/(mQ*mul):0;
     h+='<div class="hdr"><button class="hib" style="width:auto;padding:0 8px;font-size:18px;color:var(--muted)" onclick="set({v:\'closed\',clIdx:null})">‹</button><div class="brand"><span class="brand-name">'+c.s+'</span></div><div style="width:36px"></div></div><div class="scr"><div class="cnt">';
     h+='<div style="text-align:center;padding:14px 0 22px"><div style="font-size:28px;font-weight:700">'+c.s+'</div>';
@@ -3702,16 +3879,20 @@ function render(passive){try{
     h+='<div class="card" style="padding:0;overflow:hidden;margin-bottom:10px">';
     h+=sr("賣出價格",ps+fmP(c.price,tw),"#fff")+sr("賣出數量",H(fmQ(c.qty)+" "+un),"#fff")+sr("賣出總額",H(ps+f(sellTotal)),"#fff");
     if(c.fee>0)h+=sr("賣出手續費",H("-"+ps+f(c.fee)),"var(--down)");
-    h+=sr("成本計算方式",spotSaleMethod(c),"#fff")+sr("買入均價（含手續費）",holdingPrice(avgBuy,c.cur),"#fff")+sr("買入成本",H(ps+f(c.cb)),"#fff");
-    h+=sr("實現損益",H((g?"+":"-")+ps+f(Math.abs(c.pnl))),cl2)+sr("報酬率",H(c.cb>0?(c.pnl/c.cb*100>=0?"+":"")+fm(c.pnl/c.cb*100)+"%":"—"),cl2)+sr("平倉日期",dtLabel(c),"#fff");
+    var cy1=c.carry?(c.carryYear+1)+" 年起":"";
+    h+=sr("成本計算方式",spotSaleMethod(c),"#fff")+sr(c.carry?"計算成本均價（含期初帶入）":"買入均價（含手續費）",holdingPrice(avgBuy,c.cur),"#fff")+sr(c.carry?"計算成本":"買入成本",H(ps+f(c.cb)),"#fff");
+    if(c.carry){var rg=c.rawPnl>=0;
+      h+=sr("原始實現損益",H((rg?"+":"-")+ps+f(Math.abs(c.rawPnl))),rg?"var(--up)":"var(--down)")+sr("扣除 "+c.carryYear+" 期初帶入",H("-"+ps+f(c.carry)),"#fff")}
+    h+=sr(c.carry?"實現損益（"+cy1+"）":"實現損益",H((g?"+":"-")+ps+f(Math.abs(c.pnl))),cl2)+sr("報酬率",H(c.cb>0?(c.pnl/c.cb*100>=0?"+":"")+fm(c.pnl/c.cb*100)+"%":"—"),cl2)+sr("平倉日期",dtLabel(c),"#fff");
     var hdC=closedDays(c);
     if(hdC!=null){h+=sr((c.matches&&c.matches.length>1)?"平均持有天數":"持有天數",fmDays(hdC),"#fff");
-      var annC=(c.cb>0&&hdC>=ANN_MIN_DAYS)?annualize(c.pnl/c.cb*100,hdC):null;
+      var annC=(c.cb>0&&hdC>=ANN_MIN_DAYS&&!c.carry)?annualize(c.pnl/c.cb*100,hdC):null;
       if(annC!=null)h+=sr("年化報酬（估）",H((annC>=0?"+":"")+fm(annC)+"%"),annC>=0?"var(--up)":"var(--down)")}
     h+='</div>'+tradeNoteHtml(findTr(c.id));
     if(c.um>QE)h+='<div class="card" style="border-left:3px solid var(--amber);margin-bottom:10px;font-size:12px;line-height:1.6;color:var(--muted)"><b style="color:var(--amber)">⚠ 有 '+H(fmQ(c.um))+' '+un+'找不到可配對的買入</b><br>可能缺少買入紀錄，或買入的日期/時間晚於這筆賣出。已實現損益只計入可配對的部分，請到「⋯ → 資料健檢」查看。</div>';
     if(c.matches&&c.matches.length){
       h+='<div class="section-label">配對明細</div>';
+      if(c.carry)h+='<p class="opt-note">下列為原始買入成本，合計為原始實現損益 '+H((c.rawPnl>=0?"+":"-")+ps+f(Math.abs(c.rawPnl)))+'。</p>';
       if(c.averageQty>0)h+='<p class="opt-note">均價部分按賣出當時各批剩餘數量的比例分攤。</p>';
       /* Pro-rate the sell fee across the matched lots so the rows add up to c.pnl. */
       for(var i=0;i<c.matches.length;i++){var m=c.matches[i],mFee=(c.qty>0?(c.fee||0)*(m.qty/c.qty):0),mPnl=spotProfit(c.price*m.qty*mul-mFee,m.cost),mg=mPnl>=0;
@@ -3912,6 +4093,7 @@ function render(passive){try{
       if(S.chartView==="mv")hint="淨值包含顯示中的持倉、國泰市值與帳戶淨現金。負現金已反映借款。";
       else hint="淨損益含兩家券商有成交紀錄的已實現與未實現損益，以及手續費。單獨手填的國泰股數只計入持倉與估值。";
       h+='<div style="margin-top:10px;font-size:10px;color:var(--dim);line-height:1.55;letter-spacing:0.2px">💡 '+hint+'</div>';
+      if(cv==="pnl")h+=yearlyPerformanceHtml();
       if(cv==="pnl"&&S.chartRange==="YTD")h+=annualCapitalLine();
       h+='</div>';
 
@@ -3984,13 +4166,13 @@ function render(passive){try{
 
     }
   } else if(S.v==="closed"){
-    var D=ds();
-    if(!pf.cl.length){
+    var D=ds(),cls=closedRecords(pf);
+    if(!cls.length){
       h+='<div style="text-align:center;padding:80px 20px"><div style="font-size:54px;margin-bottom:16px">🏁</div><div style="font-weight:700;font-size:20px;margin-bottom:8px;letter-spacing:-0.4px">尚無平倉紀錄</div><div style="color:var(--muted);font-size:13px">賣出持倉後就會出現在這裡</div></div>';
     } else {
       if(!S.clF||!S.clF.res)S.clF={r:(S.clF&&S.clF.r)||"all",res:"all",syms:(S.clF&&S.clF.syms)||[],q:""};
       var cFrom=filterFrom(S.clF.r),cTo=filterTo(S.clF.r),cfRes=S.clF.res,cfSyms=S.clF.syms||[];
-      var clArr=[];for(var i=0;i<pf.cl.length;i++){var c0=pf.cl[i];
+      var clArr=[];for(var i=0;i<cls.length;i++){var c0=cls[i];
         if(cFrom&&(!c0.date||c0.date<cFrom))continue;
         if(cTo&&c0.date>cTo)continue;
         if(cfRes==="win"&&c0.pnl<0)continue;
@@ -4001,12 +4183,12 @@ function render(passive){try{
       var clRP=0,clCB=0;for(var i=0;i<clArr.length;i++){var c2=clArr[i].c;if(!isHidden(c2.s)){clRP+=toDisp(c2.pnl,c2.cur);clCB+=toDisp(c2.cb,c2.cur)}}
       var hasShortClose=clArr.some(function(x){return x.c.option&&x.c.option.action==="buy"});
       var clPct=clCB>0?(clRP/clCB*100):0,clCol=clRP>=0?"var(--up)":"var(--down)";
-      h+='<div class="section-label">CLOSED · 已平倉 ('+clArr.length+'/'+pf.cl.length+')</div>';
+      h+='<div class="section-label">CLOSED · 已平倉 ('+clArr.length+'/'+cls.length+')</div>';
       var cParts=[];
       if(cfRes==="win")cParts.push("已盈利");else if(cfRes==="lose")cParts.push("已虧損");
       if(cfSyms.length)cParts.push(cfSyms.length===1?symbolLabel(cfSyms[0]):cfSyms.length+" 檔");
       var cLabel=cParts.length?cParts.join(" · "):"全部個股";
-      var cRanges=BASE_RANGES.concat(yearRanges(pf.cl.map(function(x){return x.date}),S.clF.r));
+      var cRanges=BASE_RANGES.concat(yearRanges(cls.map(function(x){return x.date}),S.clF.r));
       h+='<div style="display:flex;gap:8px;margin-bottom:10px">';
       h+='<select class="inp" style="flex:1;padding:9px 10px;font-size:13px" onchange="S.clF.r=this.value;render()">';
       for(var ri2=0;ri2<cRanges.length;ri2++)h+='<option value="'+cRanges[ri2][0]+'"'+(S.clF.r===cRanges[ri2][0]?" selected":"")+'>'+cRanges[ri2][1]+'</option>';
@@ -4015,11 +4197,14 @@ function render(passive){try{
       h+='</div>';
       h+='<div class="card" style="border-left:3px solid '+clCol+';margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;padding:14px 16px"><div><div style="font-size:10px;color:var(--muted);margin-bottom:3px;font-weight:700;letter-spacing:0.8px;text-transform:uppercase">已實現盈虧合計</div><div style="font-size:18px;font-weight:700;color:'+clCol+';letter-spacing:-0.3px">'+H((clRP>=0?"+":"-")+D+dfm(Math.abs(clRP)))+'</div></div><div style="font-size:15px;font-weight:700;color:'+clCol+'">'+(hasShortClose?"":H((clPct>=0?"+":"")+fm(clPct)+"%"))+'</div></div>';
       h+=closedStatsHtml(clArr,S.clF.r);
+      var carriedOut=clArr.filter(function(x){return x.c.carry&&!isHidden(x.c.s)});
+      if(carriedOut.length){var cYears=Array.from(new Set(carriedOut.map(function(x){return x.c.carryYear}))).sort();
+        h+='<p class="opt-note" style="margin:0 0 10px">'+carriedOut.length+' 筆賣出用到 '+cYears.join('、')+' 期初帶入的批次，已扣除當年列入的 '+H(D+dfm(carriedOut.reduce(function(sum,x){return sum+toDisp(x.c.carry,x.c.cur)},0)))+'，只計之後的損益。點交易可看明細。</p>'}
       if(!clArr.length)h+='<div style="text-align:center;color:var(--muted);padding:24px 0;font-size:13px">此篩選條件下沒有紀錄</div>';
       for(var i=0;i<clArr.length;i++){var c=clArr[i].c,cIx=clArr[i].ix,cSym=c.s||"???",cQty=c.qty||0,cPrice=c.price||0,cDate=dtLabel(c),g=c.pnl>=0,cl2=g?"var(--up)":"var(--down)",tw=c.cur==="TWD",ps=moneySign(c.cur),f=tw?fmTW:fm;
         h+='<div class="hold" onclick="S.clIdx='+cIx+';set({v:\'cldet\'})"><div class="hold-top">';
         h+='<div class="hold-logo" style="background:'+(g?"var(--up-soft)":"var(--down-soft)")+';color:'+cl2+';font-size:14px">✓</div>';
-        h+='<div class="hold-mid"><div class="hold-sym">'+symbolLabel(cSym)+(tw?' <span class="badge tw-bg">台</span>':"")+'</div><div class="hold-meta">'+H(fmQ(cQty)+(c.option?" 口":tw?" 張":" 股"))+" @ "+ps+fmP(cPrice,tw)+" · "+cDate+(c.um>QE?' · <span style="color:var(--amber)">⚠ 缺 '+H(fmQ(c.um))+(tw?' 張':' 股')+'買入</span>':'')+'</div></div>';
+        h+='<div class="hold-mid"><div class="hold-sym">'+symbolLabel(cSym)+(tw?' <span class="badge tw-bg">台</span>':"")+'</div><div class="hold-meta">'+(c.carryIn?c.year+' 期初帶入 · ':'')+H(fmQ(cQty)+(c.option?" 口":tw?" 張":" 股"))+" @ "+ps+fmP(cPrice,tw)+(c.carryIn?"":" · "+cDate)+(c.um>QE?' · <span style="color:var(--amber)">⚠ 缺 '+H(fmQ(c.um))+(tw?' 張':' 股')+'買入</span>':'')+'</div></div>';
         h+='<div class="hold-right"><div class="hold-pnl" style="color:'+cl2+'">'+H((g?"+":"-")+ps+f(Math.abs(c.pnl)))+'</div>'+(c.cb>0?'<div class="hold-pnlp" style="color:'+cl2+'">'+H((c.pnl/c.cb*100>=0?"+":"")+fm(c.pnl/c.cb*100)+"%")+'</div>':"")+'</div></div></div>'}
     }
   } else {
