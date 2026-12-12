@@ -217,6 +217,7 @@ html,body{font-family:-apple-system,'SF Pro Display','Noto Sans TC',system-ui,sa
 .year-row>span{white-space:nowrap}
 .year-row small{font-size:11px;font-weight:600;color:var(--muted)}
 .year-row>span:last-child small{color:inherit}
+.year-cap{display:flex;justify-content:space-between;gap:8px;margin:-4px 0 4px;font-size:11px;color:var(--muted)}
 .ct-row{width:100%;background:transparent;border:0;border-top:1px solid var(--border);text-align:left;color:var(--text);font:inherit;cursor:pointer}
 .ct-row strong{text-align:right}
 .ct-values{display:block;margin:0 0 0 auto}
@@ -287,7 +288,7 @@ html,body{font-family:-apple-system,'SF Pro Display','Noto Sans TC',system-ui,sa
 /* ============================================================
    ===============  設定區（要改參數改這裡）  ==================
    ============================================================ */
-var APP_VER="v10.22";       /* 本檔版本，改動時請一併更新 */
+var APP_VER="v10.22.1";       /* 本檔版本，改動時請一併更新 */
 var GAS_VER="v14.1";         /* 需搭配的 Apps Script 版本（?action=ping 可驗證）*/
 
 /* 網路逾時與輪詢間隔（毫秒）。任何一次「更新報價」都不會超過 REFRESH_TIMEOUT_MS，
@@ -2120,14 +2121,19 @@ function yearlyPerformance(){
   var series=buildChartSeries(hist).filter(function(x){return Number.isFinite(x.pnl)&&x.d<=today}),by={},rows=[],start=ledgerStart(),carried={};
   carryInRecords().forEach(function(r){
     var usd=carryTotalUSD(r.items,start?start.r:S.rate);carried[r.year]=1;
-    rows.push({year:r.year,chg:toDisp(usd,"USD"),pct:carryRate(usd,start),carry:true});
+    var cap=start&&Number.isFinite(start.eq)?start.eq-usd:null;
+    rows.push({year:r.year,chg:toDisp(usd,"USD"),pct:carryRate(usd,start),capital:cap!=null?toDisp(cap,"USD"):null,carry:true});
   });
   series.forEach(function(x){by[x.d]=x});
   Array.from(new Set(series.map(function(x){return x.d.slice(0,4)}))).sort().forEach(function(ys){
     var y=Number(ys),inYear=series.filter(function(x){return x.d.slice(0,4)===ys});
     var first=by[ys+"-01-01"]||by[(y-1)+"-12-31"]||inYear[0],last=(y<cy&&by[(y+1)+"-01-01"])||inYear[inYear.length-1];
     var chg=last.pnl-first.pnl,capital=Number.isFinite(last.eq)?last.eq-chg:null;
-    rows.push({year:y,chg:chg,pct:capital>0?chg/capital*100:null,from:first.d,to:last.d,live:y===cy,
+    /* 年度結算 holds a typed or archived opening amount from FIRST_CAPITAL_YEAR on: it wins */
+    var set=y>=FIRST_CAPITAL_YEAR?yearRecord("yearCapital",y):null,close=y>=FIRST_CAPITAL_YEAR?yearRecord("yearClose",y-1):null;
+    var opening=set&&set.amount!=null?set.amount:close?close.amount:null;
+    if(opening!=null)capital=toDisp(opening,"USD");
+    rows.push({year:y,chg:chg,pct:capital>0?chg/capital*100:null,capital:capital,from:first.d,to:last.d,live:y===cy,
       partial:first.d>ys+"-01-01"&&first.d!==(y-1)+"-12-31"&&!carried[y-1]});
   });
   return rows;
@@ -2137,12 +2143,13 @@ function yearlyPerformanceHtml(){
   if(!rows.length)return "";
   var cyear=carry.length?carry[0].year:start?Number(start.d.slice(0,4))-1:null;
   var h='<section class="year-perf" aria-label="年度淨損益"><div class="year-perf-head"><span class="perf-chg-label">年度淨損益</span>';
-  if(cyear)h+='<button type="button" class="asset-link" onclick="openCarryIn('+cyear+')">'+(carry.length?'修改':'設定')+' '+cyear+' 期初帶入</button>';
+  if(cyear&&!carry.length)h+='<button type="button" class="asset-link" onclick="openCarryIn('+cyear+')">設定 '+cyear+' 期初帶入</button>';
   h+='</div>';
   rows.slice().reverse().forEach(function(r){
     var col=r.chg>=0?"var(--up)":"var(--down)",note=r.carry?"期初帶入":r.partial?r.from.slice(5)+" 起":r.live?"年初至今":"全年";
     h+='<div class="year-row"><span><b>'+r.year+'</b> <small>'+note+'</small></span><span style="color:'+col+'">'+H(sgnD(r.chg))+
-      (r.pct!=null?' <small>('+H((r.pct>=0?"+":"")+fm(r.pct)+"%")+')</small>':'')+'</span></div>';
+      (r.pct!=null?' <small>('+(r.pct>=0?"+":"")+fm(r.pct)+'%)</small>':'')+'</span></div>';
+    if(r.capital!=null)h+='<div class="year-cap"><span>期初本金</span><span>'+H(ds()+dfm(r.capital))+'</span></div>';
   });
   if(!carry.length&&start&&Math.abs(start.pnl)>=0.005)
     h+='<p class="opt-note">'+esc(start.d)+' 記帳起點已有累積淨損益 '+H(sgnD(toDisp(start.pnl,"USD")))+'，可設定為 '+cyear+' 期初帶入。</p>';
@@ -3595,7 +3602,7 @@ function renderChart(data,w,ht){
         var capital=Number.isFinite(equity)?equity-chg:null;
         var estimate=capital>0?chg/capital*100:null;
         if(Number.isFinite(estimate)){
-          headerHtml+='<details class="opt-note"><summary>估算報酬率 <strong style="color:'+col+'">'+H((estimate>0?"+":"")+fm(estimate)+"%")+'</strong></summary>'
+          headerHtml+='<details class="opt-note"><summary>估算報酬率 <strong style="color:'+col+'">'+(estimate>0?"+":"")+fm(estimate)+'%</strong></summary>'
             +'<div>估算本金＝期末合計淨值 '+H(D+dfm(equity))+' 扣除期間損益 '+H(mainStr)+'，合計 '+H(D+dfm(capital))+'。</div>'
             +'<div>報酬率＝期間損益 ÷ 估算本金。前期累積獲利留在本金內，期間入金或出金按全額計入，未依日期加權。</div></details>';
         }else{

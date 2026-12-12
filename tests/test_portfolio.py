@@ -305,7 +305,15 @@ class PortfolioTests(unittest.TestCase):
         p.get_by_role("button", name="儲存", exact=True).click()
         expect(years).to_contain_text("2026 年初至今-$350.00 (-20.00%)")
         expect(years).to_contain_text("2025 期初帶入+$500.00 (+50.00%)")
-        expect(years.get_by_role("button", name="修改 2025 期初帶入")).to_be_visible()
+        expect(years.get_by_role("button", name="修改 2025 期初帶入")).to_have_count(0)
+        expect(years.get_by_role("button", name="設定 2025 期初帶入")).to_have_count(0)
+        expect(years).to_contain_text("期初本金$1,750.00")
+        expect(years).to_contain_text("期初本金$1,000.00")
+        p.evaluate("S.hide=true;render()")
+        expect(years.locator(".blur")).to_have_count(4)
+        expect(years.locator(".year-row small").filter(has_text="%").first).to_have_text("(-20.00%)")
+        self.assertEqual(card.locator("summary .blur").count(), 0)
+        p.evaluate("S.hide=false;render()")
         self.assertTrue(years.evaluate("el => el.scrollWidth <= el.clientWidth"))
         self.assertTrue(p.evaluate("""() => {
             const key=yearKey('carryIn',2025),ok=validAccountEntry;
