@@ -215,6 +215,7 @@ html,body{font-family:-apple-system,'SF Pro Display','Noto Sans TC',system-ui,sa
 .year-perf-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .year-row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;font-size:13px;font-weight:700;min-width:0}
 .year-row>span{white-space:nowrap}
+.year-total{border-top:1px solid var(--border);margin-top:4px;padding-top:8px}
 .year-edit{width:100%;background:0;border:0;color:inherit;font-family:inherit;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .year-edit>span:first-child small{color:var(--blue)}
 .year-row small{font-size:11px;font-weight:600;color:var(--muted)}
@@ -290,7 +291,7 @@ html,body{font-family:-apple-system,'SF Pro Display','Noto Sans TC',system-ui,sa
 /* ============================================================
    ===============  設定區（要改參數改這裡）  ==================
    ============================================================ */
-var APP_VER="v10.22.2";       /* 本檔版本，改動時請一併更新 */
+var APP_VER="v10.23";       /* 本檔版本，改動時請一併更新 */
 var GAS_VER="v14.1";         /* 需搭配的 Apps Script 版本（?action=ping 可驗證）*/
 
 /* 網路逾時與輪詢間隔（毫秒）。任何一次「更新報價」都不會超過 REFRESH_TIMEOUT_MS，
@@ -2140,6 +2141,8 @@ function yearlyPerformance(){
   });
   return rows;
 }
+/* With a carried year the cumulative line holds every year since it. */
+function cumulativeLabel(){var c=carryInRecords();return c.length?c[0].year+" 起累積淨損益":"最新累積淨損益"}
 function yearlyPerformanceHtml(){
   var rows=yearlyPerformance(),start=ledgerStart(),carry=carryInRecords();
   if(!rows.length)return "";
@@ -2155,6 +2158,10 @@ function yearlyPerformanceHtml(){
       (r.pct!=null?' <small>('+(r.pct>=0?"+":"")+fm(r.pct)+'%)</small>':'')+'</span></'+(r.carry?'button':'div')+'>';
     if(r.capital!=null)h+='<div class="year-cap"><span>期初本金</span><span>'+H(ds()+dfm(r.capital))+'</span></div>';
   });
+  if(rows.length>1){
+    var total=rows.reduce(function(sum,r){return sum+r.chg},0),tcol=total>=0?"var(--up)":"var(--down)";
+    h+='<div class="year-row year-total"><span><b>合計</b> <small>'+rows[0].year+' 起</small></span><span style="color:'+tcol+'">'+H(sgnD(total))+'</span></div>';
+  }
   if(!carry.length&&start&&Math.abs(start.pnl)>=0.005)
     h+='<p class="opt-note">'+esc(start.d)+' 記帳起點已有累積淨損益 '+H(sgnD(toDisp(start.pnl,"USD")))+'，可設定為 '+cyear+' 期初帶入。</p>';
   return h+'</section>';
@@ -2243,7 +2250,10 @@ function getChartData(range,cf,ct){
        close, so it is the baseline when valid and the Dec 31 row only stands in without it. */
     var year=now.getFullYear(),start=year+"-01-01",close=(year-1)+"-12-31",today=localDate(now);
     var newYear=picked.some(function(h){return h.d===start&&Number.isFinite(h.v)});
-    return picked.filter(function(h){return (!newYear&&h.d===close&&Number.isFinite(h.v))||(h.d>=start&&h.d<=today)});
+    var ytd=picked.filter(function(h){return (!newYear&&h.d===close&&Number.isFinite(h.v))||(h.d>=start&&h.d<=today)});
+    /* The year starts from 0: plot the change since the baseline row, keep the cumulative in pnl. */
+    var base=ytd.find(function(h){return Number.isFinite(h.v)});
+    return base?ytd.map(function(h){return Object.assign({},h,{v:h.v-base.v})}):ytd;
   }
   if(range==="custom"){var end=ct&&ct<localDate(now)?ct:localDate(now);return picked.filter(function(h){return (!cf||h.d>=cf)&&h.d<=end})}
   if(range==="7D"){from=new Date(now);from.setDate(from.getDate()-7)}
@@ -3595,8 +3605,8 @@ function renderChart(data,w,ht){
       +'<div><div class="perf-chg-label">'+label+'</div>'
       +'<div class="perf-chg-val" style="color:'+col+'">'+H(mainStr)+'</div>'
       +detail+'</div>'
-      +'<div style="text-align:right"><div class="perf-chg-label">'+(pnlView?"最新累積淨損益":"最新")+'</div>'
-      +'<div style="font-size:15px;font-weight:700">'+H(D+dfm(last))+'</div></div></div>';
+      +'<div style="text-align:right"><div class="perf-chg-label">'+(pnlView?cumulativeLabel():"最新")+'</div>'
+      +'<div style="font-size:15px;font-weight:700">'+H(D+dfm(pnlView&&Number.isFinite(data[data.length-1].pnl)?data[data.length-1].pnl:last))+'</div></div></div>';
     if(pnlView){
       var startDate=data[0].d,endDate=data[data.length-1].d;
       var partial=S.chartRange==="YTD"&&startDate>new Date().getFullYear()+"-01-01";
