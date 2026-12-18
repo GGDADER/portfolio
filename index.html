@@ -291,7 +291,7 @@ html,body{font-family:-apple-system,'SF Pro Display','Noto Sans TC',system-ui,sa
 /* ============================================================
    ===============  設定區（要改參數改這裡）  ==================
    ============================================================ */
-var APP_VER="v10.23";       /* 本檔版本，改動時請一併更新 */
+var APP_VER="v10.23.1";       /* 本檔版本，改動時請一併更新 */
 var GAS_VER="v14.1";         /* 需搭配的 Apps Script 版本（?action=ping 可驗證）*/
 
 /* 網路逾時與輪詢間隔（毫秒）。任何一次「更新報價」都不會超過 REFRESH_TIMEOUT_MS，
@@ -2131,7 +2131,9 @@ function yearlyPerformance(){
   Array.from(new Set(series.map(function(x){return x.d.slice(0,4)}))).sort().forEach(function(ys){
     var y=Number(ys),inYear=series.filter(function(x){return x.d.slice(0,4)===ys});
     var first=by[ys+"-01-01"]||by[(y-1)+"-12-31"]||inYear[0],last=(y<cy&&by[(y+1)+"-01-01"])||inYear[inYear.length-1];
-    var chg=last.pnl-first.pnl,capital=Number.isFinite(last.eq)?last.eq-chg:null;
+    /* Opening capital = equity on the year's first row: last year's capital plus last year's P&L.
+       Without a usable opening equity, fall back to closing equity less the year's P&L. */
+    var chg=last.pnl-first.pnl,capital=!Number.isFinite(last.eq)?null:Number.isFinite(first.eq)?first.eq:last.eq-chg;
     /* 年度結算 holds a typed or archived opening amount from FIRST_CAPITAL_YEAR on: it wins */
     var set=y>=FIRST_CAPITAL_YEAR?yearRecord("yearCapital",y):null,close=y>=FIRST_CAPITAL_YEAR?yearRecord("yearClose",y-1):null;
     var opening=set&&set.amount!=null?set.amount:close?close.amount:null;
@@ -3605,20 +3607,22 @@ function renderChart(data,w,ht){
       +'<div><div class="perf-chg-label">'+label+'</div>'
       +'<div class="perf-chg-val" style="color:'+col+'">'+H(mainStr)+'</div>'
       +detail+'</div>'
-      +'<div style="text-align:right"><div class="perf-chg-label">'+(pnlView?cumulativeLabel():"最新")+'</div>'
-      +'<div style="font-size:15px;font-weight:700">'+H(D+dfm(pnlView&&Number.isFinite(data[data.length-1].pnl)?data[data.length-1].pnl:last))+'</div></div></div>';
+      +(pnlView&&S.chartRange!=="ALL"?'':'<div style="text-align:right"><div class="perf-chg-label">'+(pnlView?cumulativeLabel():"最新")+'</div>'
+      +'<div style="font-size:15px;font-weight:700">'+H(D+dfm(pnlView&&Number.isFinite(data[data.length-1].pnl)?data[data.length-1].pnl:last))+'</div></div>')+'</div>';
     if(pnlView){
       var startDate=data[0].d,endDate=data[data.length-1].d;
       var partial=S.chartRange==="YTD"&&startDate>new Date().getFullYear()+"-01-01";
       headerHtml+='<div class="opt-note">'+(partial?"缺少年初紀錄，僅比較 ":"比較期間 ")+esc(startDate)+' 至 '+esc(endDate)+'</div>';
       if(S.chartRange==="YTD"||S.chartRange==="custom"){
-        var equity=data[data.length-1].eq;
-        var capital=Number.isFinite(equity)?equity-chg:null;
+        var equity=data[data.length-1].eq,opening=data[0].eq;
+        var useOpening=Number.isFinite(opening);
+        var capital=!Number.isFinite(equity)?null:useOpening?opening:equity-chg;
         var estimate=capital>0?chg/capital*100:null;
         if(Number.isFinite(estimate)){
           headerHtml+='<details class="opt-note"><summary>估算報酬率 <strong style="color:'+col+'">'+(estimate>0?"+":"")+fm(estimate)+'%</strong></summary>'
-            +'<div>估算本金＝期末合計淨值 '+H(D+dfm(equity))+' 扣除期間損益 '+H(mainStr)+'，合計 '+H(D+dfm(capital))+'。</div>'
-            +'<div>報酬率＝期間損益 ÷ 估算本金。前期累積獲利留在本金內，期間入金或出金按全額計入，未依日期加權。</div></details>';
+            +(useOpening?'<div>估算本金＝'+esc(startDate)+' 合計淨值 '+H(D+dfm(capital))+'（前期本金加前期損益）。</div>'
+              :'<div>估算本金＝期末合計淨值 '+H(D+dfm(equity))+' 扣除期間損益 '+H(mainStr)+'，合計 '+H(D+dfm(capital))+'。</div>')
+            +'<div>報酬率＝期間損益 ÷ 估算本金。期間新增的投入不計入本金。</div></details>';
         }else{
           headerHtml+='<div class="opt-note">估算報酬率暫缺：'+(capital===null?'期末持倉尚待估值。':'估算本金須大於零。')+'</div>';
         }
