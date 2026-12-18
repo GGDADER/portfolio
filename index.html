@@ -215,6 +215,8 @@ html,body{font-family:-apple-system,'SF Pro Display','Noto Sans TC',system-ui,sa
 .year-perf-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .year-row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;font-size:13px;font-weight:700;min-width:0}
 .year-row>span{white-space:nowrap}
+.year-edit{width:100%;background:0;border:0;color:inherit;font-family:inherit;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.year-edit>span:first-child small{color:var(--blue)}
 .year-row small{font-size:11px;font-weight:600;color:var(--muted)}
 .year-row>span:last-child small{color:inherit}
 .year-cap{display:flex;justify-content:space-between;gap:8px;margin:-4px 0 4px;font-size:11px;color:var(--muted)}
@@ -288,7 +290,7 @@ html,body{font-family:-apple-system,'SF Pro Display','Noto Sans TC',system-ui,sa
 /* ============================================================
    ===============  設定區（要改參數改這裡）  ==================
    ============================================================ */
-var APP_VER="v10.22.1";       /* 本檔版本，改動時請一併更新 */
+var APP_VER="v10.22.2";       /* 本檔版本，改動時請一併更新 */
 var GAS_VER="v14.1";         /* 需搭配的 Apps Script 版本（?action=ping 可驗證）*/
 
 /* 網路逾時與輪詢間隔（毫秒）。任何一次「更新報價」都不會超過 REFRESH_TIMEOUT_MS，
@@ -2147,8 +2149,10 @@ function yearlyPerformanceHtml(){
   h+='</div>';
   rows.slice().reverse().forEach(function(r){
     var col=r.chg>=0?"var(--up)":"var(--down)",note=r.carry?"期初帶入":r.partial?r.from.slice(5)+" 起":r.live?"年初至今":"全年";
-    h+='<div class="year-row"><span><b>'+r.year+'</b> <small>'+note+'</small></span><span style="color:'+col+'">'+H(sgnD(r.chg))+
-      (r.pct!=null?' <small>('+(r.pct>=0?"+":"")+fm(r.pct)+'%)</small>':'')+'</span></div>';
+    /* A carried year is set by hand: tapping its row reopens the form to edit it. */
+    var tag=r.carry?'button type="button" class="year-row year-edit" aria-label="修改 '+r.year+' 期初帶入" onclick="openCarryIn('+r.year+')"':'div class="year-row"';
+    h+='<'+tag+'><span><b>'+r.year+'</b> <small>'+note+(r.carry?' · 修改 ›':'')+'</small></span><span style="color:'+col+'">'+H(sgnD(r.chg))+
+      (r.pct!=null?' <small>('+(r.pct>=0?"+":"")+fm(r.pct)+'%)</small>':'')+'</span></'+(r.carry?'button':'div')+'>';
     if(r.capital!=null)h+='<div class="year-cap"><span>期初本金</span><span>'+H(ds()+dfm(r.capital))+'</span></div>';
   });
   if(!carry.length&&start&&Math.abs(start.pnl)>=0.005)
