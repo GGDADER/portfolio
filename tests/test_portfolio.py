@@ -1604,49 +1604,149 @@ class PortfolioTests(unittest.TestCase):
         p.get_by_role("button", name="取消", exact=True).last.click()
         expect(p.locator("#tradeSearch")).to_be_visible()
 
-    def test_rotation_comparison_with_multiple_stocks(self):
+    def set_rotation_book(self, trades, quotes):
         p = self.page
-        p.wait_for_function("S.synced && !S.pBusy")
-        before = p.evaluate("JSON.stringify(calc().op)")
-        p.locator(".nb").filter(has_text="交易").click()
-        rows = p.locator("#tradeResults .card")
-        rows.filter(has_text="買入").first.get_by_role("button",name="✏️").click()
-        p.get_by_label("交易備註（選填）").fill("兩檔換過來")
-        p.get_by_role("button",name="＋ 換倉比較").click()
-        p.get_by_label("換出股票代號").fill("alpha")
-        p.get_by_label("當時每股價格").fill("50")
-        p.get_by_role("button",name="＋ 再加一檔").click()
-        p.get_by_label("換出股票代號").last.fill("BRAVO")
-        p.get_by_label("當時每股價格").last.fill("100")
-        p.get_by_label("當時每股價格").last.blur()
-        self.assertLessEqual(p.evaluate("document.documentElement.scrollWidth"),p.viewport_size["width"])
+        p.wait_for_function("S.synced && !S.syncing && !S.pBusy && !S._syT")
+        p.evaluate("""([trades,quotes]) => {
+          storeTrades(trades.map(([id,action,symbol,qty,price,date,tm,rotation])=>({id,action,symbol,qty,price,date,tm,
+            type:'stock',cur:symCur(symbol,'USD'),u:1,...(rotation?{rotation}:{})})));
+          batchQuotes=async()=>({});S.pr={};
+          for(const [s,v] of Object.entries(quotes))S.pr[s]={p:v,at:Date.now()};
+          S.trF={r:'all',s:'all',q:''};set({v:'trades'});
+        }""", [trades, quotes])
+
+    def test_rotation_links_when_entering_the_second_trade(self):
+        p = self.page
+        self.set_rotation_book([
+            ["base", "buy", "AAA", 20, 80, "2026-11-01", "10:00"],
+            ["far", "sell", "AAA", 1, 90, "2026-11-02", "10:00"],
+            ["out", "sell", "AAA", 10, 100, "2026-11-20", "01:00"]], {"AAA": 110, "BBB": 60})
+        cards = p.locator(".rotation-card")
+        expect(cards).to_have_count(0)
+        p.locator(".fab").click()
+        p.locator("#f_s").fill("BBB")
+        p.locator("#f_p").fill("50")
+        p.locator("#f_q").fill("20")
+        p.get_by_label("交易備註（選填）").fill("換過去")
+        picks = p.locator(".rotation-pick")
+        expect(picks).to_have_count(1)
+        picks.click()
+        expect(picks).to_have_attribute("aria-pressed", "true")
+        expect(p.get_by_label("交易備註（選填）")).to_have_value("換過去")
+        p.get_by_role("button", name="找更早或更晚的交易").click()
+        expect(picks).to_have_count(2)
+        self.assertLessEqual(p.evaluate("document.documentElement.scrollWidth"), p.viewport_size["width"])
         p.locator("#sbtn").click()
+        expect(cards).to_have_count(1)
+        expect(p.locator("#tradeResults > .card")).to_have_count(3)
+        expect(cards.locator(".rotation-head")).to_have_text("AAA → BBB")
+        expect(cards.locator(".rotation-row")).to_have_count(2)
+        expect(cards.locator(".rotation-row").first).to_contain_text("現價 $110.00 +10.00%")
+        expect(cards.locator(".rotation-row").last).to_contain_text("現價 $60.00 +20.00%")
+        # In: 20 x 10. Out: 10 x 10.
+        expect(cards.locator(".rotation-result")).to_contain_text("多 $100.00")
+        self.assertLessEqual(p.evaluate("document.documentElement.scrollWidth"), p.viewport_size["width"])
+        if os.getenv("SCREENSHOT_DIR"):
+            out = Path(os.environ["SCREENSHOT_DIR"])
+            out.mkdir(parents=True, exist_ok=True)
+            p.screenshot(path=out / f"rotation-card-{self.browser.browser_type.name}-{p.viewport_size['width']}.png")
+        self.assertEqual(p.evaluate("""() => parseImport(JSON.stringify(backupData())).tr
+          .filter(t=>t.rotation).map(t=>[t.symbol,t.rotation])"""),
+          [["BBB", [{"symbol": "AAA", "price": 100, "id": "out"}]]])
+
+        # Searching for either side shows the whole swap.
+        search = p.get_by_role("searchbox")
+        for symbol in ("AAA", "BBB"):
+            search.fill(symbol)
+            expect(cards).to_have_count(1)
+        search.fill("")
+        p.get_by_title("隱藏金額").click()
+        expect(cards.locator(".rotation-result .blur")).to_have_text("$100.00")
+        expect(cards.locator(".trade-note")).to_have_count(0)
+        p.get_by_title("隱藏金額").click()
+
+        # A price correction on the other side keeps the link and uses the new price.
+        cards.get_by_role("button", name="編輯 AAA").click()
+        expect(p.locator(".rotation-pick[aria-pressed=true]")).to_contain_text("BBB")
+        p.locator("#f_p").fill("105")
+        p.locator("#sbtn").click()
+        expect(cards.locator(".rotation-result")).to_contain_text("多 $150.00")
+
+        # Either side can remove the link.
+        cards.get_by_role("button", name="編輯 AAA").click()
+        p.locator(".rotation-pick[aria-pressed=true]").click()
+        p.locator("#sbtn").click()
+        expect(cards).to_have_count(0)
+        expect(p.locator("#tradeResults > .card")).to_have_count(4)
+        self.assertEqual(p.evaluate("S.tr.filter(t=>t.rotation).length"), 0)
+
+    def test_rotation_ends_at_the_swap_back(self):
+        p = self.page
+        self.set_rotation_book([
+            ["o1", "sell", "AAA", 10, 100, "2026-11-01", "10:00"],
+            ["i1", "buy", "BBB", 20, 50, "2026-11-01", "10:01", [dict(symbol="AAA", price=100, id="o1")]],
+            ["o2", "sell", "BBB", 20, 45, "2026-11-10", "10:00", [dict(symbol="AAA", price=80, id="i2")]],
+            ["i2", "buy", "AAA", 11, 80, "2026-11-10", "10:01"]], {"AAA": 200, "BBB": 46})
+        cards = p.locator(".rotation-card")
+        expect(cards).to_have_count(2)
+        back = cards.last
+        expect(back.locator(".rotation-head")).to_contain_text("11/10 已換回")
+        expect(back).to_contain_text("換回價 $80.00 -20.00%")
+        expect(back).to_contain_text("賣出價 $45.00 -10.00%")
+        # In: 20 x -5. Out: 10 x -20. Today's prices play no part.
+        expect(back.locator(".rotation-result")).to_contain_text("多 $100.00")
+        # In: 11 x 120. Out: 20 x 1.
+        expect(cards.first.locator(".rotation-result")).to_contain_text("多 $1,300.00")
+
+        # Half swapped back: half ends there, half keeps today's prices.
+        p.evaluate("storeTrades(S.tr.map(t=>t.id==='o2'?{...t,qty:10}:t));render()")
+        expect(back.locator(".rotation-head")).to_contain_text("部分換回")
+        # 50 for the closed half, then half of (20 x -4 - 10 x 100).
+        expect(back.locator(".rotation-result")).to_contain_text("少 $490.00")
+
+    def test_old_rotation_notes_pair_or_ask(self):
+        p = self.page
+        self.set_rotation_book([
+            ["o1", "sell", "AAA", 10, 100, "2026-11-01", "10:00", [dict(symbol="BBB", price=50)]],
+            ["i1", "buy", "BBB", 20, 50, "2026-11-01", "10:01", [dict(symbol="AAA", price=99)]],
+            ["o2", "sell", "CCC", 10, 30, "2026-11-05", "10:00"],
+            ["o3", "sell", "AAA", 2, 100, "2026-11-05", "10:01"],
+            ["i2", "buy", "DDD", 25, 20, "2026-11-05", "10:02", [dict(symbol="CCC", price=31)]],
+            ["i3", "buy", "2330", 1, 1000, "2026-11-08", "10:00"]], {"AAA": 100, "CCC": 33, "DDD": 22, "2330": 1100})
+        cards = p.locator(".rotation-card")
+        # An exact same-day price pairs by itself. The mistyped 99 on the other side is moot.
+        expect(cards).to_have_count(1)
+        expect(cards).to_contain_text("BBB")
+        expect(cards.locator(".rotation-result")).to_contain_text("待報價")
+        expect(cards).not_to_contain_text("還沒連到交易")
         report = p.locator(".rotation-report")
-        expect(report).to_contain_text("待報價")
-        p.evaluate("""() => {batchQuotes=async syms=>Object.fromEntries(syms.filter(s=>s!=='BRAVO')
-          .map(s=>[s,{p:s==='ALPHA'?55:22,prev:20,sess:'regular',ts:Date.now()/1000}]))}""")
-        p.get_by_title("更新報價",exact=True).click()
-        p.wait_for_function("!S.pBusy && gp('ALPHA')===55")
-        p.evaluate("render()")
-        expect(report).to_contain_text("每股 +$5.00（+10.00%）")
-        data=p.evaluate("""() => {const t=S.tr.find(x=>x.rotation);return [t.price,
-          parseImport(JSON.stringify(backupData())).tr.find(x=>x.id===t.id).rotation]}""")
-        self.assertEqual(data[1],[{"symbol":"ALPHA","price":50},{"symbol":"BRAVO","price":100}])
-        expect(report).to_contain_text(f"{(22/data[0]-1)*100-10:+.2f} 個百分點")
-        self.assertEqual(p.evaluate("JSON.stringify(calc().op)"),before)
-        p.wait_for_function("!S.syncing && !S._syT")
-        p.reload()
-        p.locator(".nb").filter(has_text="交易").click()
-        expect(report).to_contain_text("換出 ALPHA")
-        p.get_by_title("隱藏金額").click()
-        expect(report).to_have_count(0)
-        p.get_by_title("隱藏金額").click()
-        rows.filter(has_text="換出 ALPHA").get_by_role("button",name="✏️").click()
-        p.get_by_role("button",name="移除這檔").first.click()
-        p.get_by_role("button",name="移除這檔").click()
+        expect(report).to_have_count(1)
+        expect(report).to_contain_text("換出 CCC 當時 $31.00")
+        report.get_by_role("button", name="選擇交易").click()
+        expect(p.locator(".rotation-form")).to_contain_text("舊紀錄填的是 CCC $31.00")
+        p.locator(".rotation-pick").filter(has_text="CCC").click()
+        expect(p.locator(".rotation-form")).not_to_contain_text("舊紀錄")
+        p.locator(".rotation-pick").filter(has_text="AAA").click()
         p.locator("#sbtn").click()
-        expect(report).to_have_count(0)
-        expect(rows.filter(has_text="兩檔換過來")).to_have_count(1)
+        expect(cards).to_have_count(2)
+        expect(cards.first.locator(".rotation-head")).to_have_text("CCC＋AAA → DDD")
+        # In: 25 x 2. Out: 10 x 3 + 2 x 0.
+        expect(cards.first.locator(".rotation-result")).to_contain_text("多 $20.00")
+
+        # Unselecting everything in the form drops an old pair too.
+        cards.last.get_by_role("button", name="編輯 BBB").click()
+        p.locator(".rotation-pick[aria-pressed=true]").click()
+        p.locator("#sbtn").click()
+        expect(cards).to_have_count(1)
+
+        # Different currencies show both moves without a combined amount.
+        p.evaluate("storeTrades(S.tr.map(t=>t.id==='i3'?{...t,rotation:[{symbol:'AAA',price:100,id:'o1'}]}:t));render()")
+        expect(cards.filter(has_text="2330").locator(".rotation-result")).to_contain_text("幣別不同")
+
+        # Deleting one side leaves the other as an ordinary trade.
+        p.evaluate("delTrades(['o1']);render()")
+        expect(cards).to_have_count(1)
+        expect(p.locator(".rotation-report").filter(has_text="換出 AAA")).to_contain_text("還沒連到交易")
 
     def test_rotation_notes_can_be_reused_searched_edited_and_cleared(self):
         p = self.page

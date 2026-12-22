@@ -201,8 +201,18 @@ html,body{font-family:-apple-system,'SF Pro Display','Noto Sans TC',system-ui,sa
 .trade-note-field textarea{display:block;margin:6px 0;min-height:64px;resize:vertical;font-size:16px}
 .trade-note-field textarea:not(:placeholder-shown)+button{display:none}
 .trade-note{margin-top:5px;font-size:12px;line-height:1.5;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere}
-.rotation-form{margin:12px 0}.rotation-form .trade-grid{margin:8px 0}.rotation-form .fchip{min-height:44px}
-.rotation-report{margin-top:8px;border-left:2px solid var(--border);padding-left:10px;color:var(--muted);font-size:12px;line-height:1.65;overflow-wrap:anywhere}
+.rotation-form{margin:14px 0}.rotation-form>b{font-size:13px}.rotation-form .fchip{min-height:44px}
+.rotation-pick{display:block;width:100%;min-height:48px;margin:8px 0;padding:8px 12px;border:1px solid var(--border2);border-radius:10px;background:0;color:var(--muted);font:inherit;font-size:13px;line-height:1.5;text-align:left;cursor:pointer}
+.rotation-pick[aria-pressed=true]{border-color:var(--up);background:var(--up-soft);color:var(--up)}
+.rotation-report{margin-top:8px;color:var(--muted);font-size:12px;line-height:1.65;overflow-wrap:anywhere}
+.rotation-card{padding:12px 14px;border-radius:14px}
+.rotation-head{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:15px;font-weight:700}
+.rotation-head .badge{background:var(--surface2);color:var(--muted);white-space:nowrap}
+.rotation-row{display:flex;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--border)}
+.rotation-row>div{flex:1;min-width:0;font-size:12px;line-height:1.65;color:var(--muted);overflow-wrap:anywhere}
+.rotation-row>button{background:0;border:0;color:var(--muted);cursor:pointer;font-size:14px}
+.rotation-result{display:flex;justify-content:space-between;gap:10px;padding-top:10px;font-size:13px;color:var(--muted)}
+.rotation-result b{font-size:15px}
 .manual-assets h2{font-size:16px}
 .asset-head,.asset-line,.funding-strip{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .asset-head .perf-tabs{margin:0}
@@ -291,7 +301,7 @@ html,body{font-family:-apple-system,'SF Pro Display','Noto Sans TC',system-ui,sa
 /* ============================================================
    ===============  設定區（要改參數改這裡）  ==================
    ============================================================ */
-var APP_VER="v10.23.1";       /* 本檔版本，改動時請一併更新 */
+var APP_VER="v10.24";       /* 本檔版本，改動時請一併更新 */
 var GAS_VER="v14.1";         /* 需搭配的 Apps Script 版本（?action=ping 可驗證）*/
 
 /* 網路逾時與輪詢間隔（毫秒）。任何一次「更新報價」都不會超過 REFRESH_TIMEOUT_MS，
@@ -848,6 +858,11 @@ function importApply(){
         return id;
       });
       if(changed)patch.lots=lots;
+      if(rotationLegs(t).some(function(l){return l.id!=null&&restoredId(l.id,deleted)!==l.id&&active.has(restoredId(l.id,deleted))}))
+        patch.rotation=t.rotation.map(function(l){
+          var replacement=l.id==null?null:restoredId(l.id,deleted);
+          return replacement!=null&&active.has(replacement)?Object.assign({},l,{id:replacement}):l;
+        });
       if(!Object.keys(patch).length)return t;
       patch.u=Math.max(now,(+t.u||0)+1);return Object.assign({},t,patch);
     });
@@ -1667,7 +1682,8 @@ function fetchPrices(silent){
   var requested=new Set(quotePositions.map(function(p){return p.s}));
   S.tr.forEach(function(t){
     var legs=rotationLegs(t);if(!legs.length)return;
-    [t].concat(legs).forEach(function(leg){
+    var targets=legs.map(function(l){return rotationTarget(t,l,S.tr)}).filter(Boolean);
+    [t].concat(targets,legs).forEach(function(leg){
       if(requested.has(leg.symbol))return;
       requested.add(leg.symbol);quotePositions.push({s:leg.symbol,cur:leg.cur||symCur(leg.symbol,"USD"),tp:leg.type||"stock"});
     });
@@ -2314,54 +2330,187 @@ function reuseTradeNote(){
   field.value=recentTradeNote();
   field.dispatchEvent(new Event("input",{bubbles:true}));
 }
+function noteHtml(t){
+  var note=S.hide?"":tradeNote(t);
+  return note?'<div class="trade-note"><b>備註</b> '+esc(note)+'</div>':"";
+}
 function tradeNoteHtml(t){
   if(!t||S.hide)return "";
-  var note=tradeNote(t),h=note?'<div class="trade-note"><b>備註</b> '+esc(note)+'</div>':"";
-  var legs=rotationLegs(t);if(!legs.length)return h;
-  var buy=t.action!=="sell",time=tsOf(t);
-  function comparison(leg,label){
-    var symbol=leg.symbol,cur=leg.cur||symCur(symbol,"USD"),price=Number(leg.price),q=S.pr[symbol];
-    var text=label+' '+esc(symbol)+'　'+holdingPrice(price,cur),pct=null;
-    var at=q&&(q.qt?q.qt*1000:q.at);
-    if(q&&q.p>0&&(!at||at>=time)){
-      pct=(q.p/price-1)*100;
-      var delta=q.p-price;
-      text+=' → '+holdingPrice(q.p,cur)+' · 每股 '+(delta>=0?'+':'−')+holdingPrice(Math.abs(delta),cur)+'（'+(pct>=0?'+':'')+fm(pct)+'%）';
-      if(at)text+=' · '+localDate(new Date(at));
-    }else text+=' · 待報價';
-    return {text:text,pct:pct};
-  }
-  var main=comparison(t,buy?'換入':'換出');
-  h+='<div class="rotation-report"><b>換倉比較</b><div>'+main.text+'</div>';
-  legs.forEach(function(leg){
-    var other=comparison(leg,buy?'換出':'換入');
-    h+='<div>'+other.text+'</div>';
-    if(main.pct!=null&&other.pct!=null){
-      var gap=(buy?1:-1)*(main.pct-other.pct);
-      h+='<div>換入相對換出 '+(gap>=0?'+':'')+fm(gap)+' 個百分點</div>';
-    }
-  });
-  return h+'</div>';
+  var rotations=rotationGroups(S.tr),g=rotations.byId.get(String(t.id)),h=noteHtml(t);
+  if(g)h+='<div class="rotation-report"><b>換倉</b> '+rotationTitle(g)+' · 比沒換'+rotationResultText(g)+'</div>';
+  return h+rotationOldHtml(t,rotations.old.get(String(t.id)));
 }
 function rotationLegs(t){
   if(!t||!Array.isArray(t.rotation))return [];
   return t.rotation.filter(function(l){return l&&snapshotSymbol(l.symbol)&&Number.isFinite(l.price)&&l.price>0});
 }
-function changeRotation(index){
-  readF();if(!F.rotation)F.rotation=[];
-  if(index<0)F.rotation.push({symbol:"",price:""});else F.rotation.splice(index,1);
-  render();
+/* A leg names the trade on the other side by id. Legs saved before v10.24 hold only a
+   symbol and a typed price, so they pair with a same-day trade at exactly that price. */
+function rotationTarget(t,leg,trades){
+  var sell=t.action==="sell",at=tsOf(t);
+  var options=trades.filter(function(x){return String(x.id)!==String(t.id)&&x.type!=="option"&&x.symbol!==t.symbol&&(x.action==="sell")!==sell});
+  var linked=leg.id!=null&&options.find(function(x){return String(x.id)===String(leg.id)});
+  if(linked)return linked;
+  return options.filter(function(x){return x.symbol===leg.symbol&&x.date===t.date&&Math.abs(x.price-leg.price)<1e-6})
+    .sort(function(a,b){return Math.abs(tsOf(a)-at)-Math.abs(tsOf(b)-at)})[0]||null;
 }
-function rotationFields(){
-  var rows=F.rotation||[],side=F.action==="sell"?"換入":"換出";
-  var h='<section class="rotation-form">';
-  if(rows.length)h+='<b>換倉比較</b><p class="opt-note">每股價格填交易當時的原幣價格。日後可比對兩邊的價格漲跌，未計手續費、股息及匯率。</p>';
-  rows.forEach(function(r,i){
-    h+='<div class="rotation-leg"><div class="trade-grid"><label>'+side+'股票代號<input class="inp" autocapitalize="characters" placeholder="例如 GOOGL" value="'+esc(r.symbol)+'" oninput="F.rotation['+i+'].symbol=this.value"></label>';
-    h+='<label>當時每股價格<input class="inp" type="number" step="any" inputmode="decimal" value="'+esc(r.price)+'" oninput="F.rotation['+i+'].price=this.value"></label></div>';
-    h+='<button type="button" class="fchip" onclick="changeRotation('+i+')">移除這檔</button></div>';
+function rotationSum(list,value){return list.reduce(function(sum,t){return sum+value(t)},0)}
+/* Linked buys and sells form one group, however many trades are on each side. */
+function rotationGroups(trades){
+  var parent=new Map(),edges=[],loose=new Map(),groups=new Map(),byId=new Map(),old=new Map();
+  function root(id){while(parent.get(id)!==id)id=parent.get(id);return id}
+  trades.forEach(function(t){
+    if(t.type==="option")return;
+    rotationLegs(t).forEach(function(leg){
+      var target=rotationTarget(t,leg,trades),id=String(t.id);
+      if(!target){loose.set(id,(loose.get(id)||[]).concat(leg));return}
+      var other=String(target.id);
+      edges.push([id,other]);
+      [id,other].forEach(function(x){if(!parent.has(x))parent.set(x,x)});
+      parent.set(root(id),root(other));
+    });
   });
-  return h+'<button type="button" class="fchip" onclick="changeRotation(-1)">'+(rows.length?'＋ 再加一檔':'＋ 換倉比較')+'</button></section>';
+  trades.slice().sort(trCmp).forEach(function(t){
+    var id=String(t.id);if(!parent.has(id))return;
+    var key=root(id),g=groups.get(key);
+    if(!g){g={outs:[],ins:[],back:[],at:0};groups.set(key,g)}
+    g[t.action==="sell"?"outs":"ins"].push(t);g.at=Math.max(g.at,tsOf(t));byId.set(id,g);
+  });
+  trades.forEach(function(t){
+    var id=String(t.id),g=byId.get(id),legs=loose.get(id);if(!legs)return;
+    /* A mistyped old price is moot once the same stock is linked from the other side. */
+    if(g)legs=legs.filter(function(l){return !g[t.action==="sell"?"ins":"outs"].some(function(x){return x.symbol===l.symbol})});
+    if(legs.length)old.set(id,legs);
+  });
+  var open=[];
+  Array.from(groups.values()).sort(function(a,b){return a.at-b.at}).forEach(function(g){
+    g.outSymbols=Array.from(new Set(g.outs.map(function(t){return t.symbol})));
+    g.inSymbols=Array.from(new Set(g.ins.map(function(t){return t.symbol})));
+    if(g.outSymbols.length>1||g.inSymbols.length>1)return;
+    function average(list,qty){return rotationSum(list,function(t){return t.price*t.qty})/qty}
+    g.outQty=rotationSum(g.outs,function(t){return +t.qty});g.outPrice=average(g.outs,g.outQty);
+    g.inQty=rotationSum(g.ins,function(t){return +t.qty});g.inPrice=average(g.ins,g.inQty);
+    g.left=g.inQty;
+    /* Swapping back ends the earlier comparison at the prices of the swap back. */
+    var available=g.outQty;
+    open.forEach(function(o){
+      if(available<=QE||o.left<=QE||o.outSymbols[0]!==g.inSymbols[0]||o.inSymbols[0]!==g.outSymbols[0])return;
+      var qty=Math.min(o.left,available);available-=qty;o.left-=qty;if(o.left<=QE)o.left=0;
+      o.back.push({qty:qty,inPrice:g.outPrice,outPrice:g.inPrice,date:g.outs[g.outs.length-1].date});
+    });
+    open.push(g);
+  });
+  return {byId:byId,old:old,edges:edges};
+}
+function rotationTitle(g){return esc(g.outSymbols.map(symbolLabel).join("＋")+" → "+g.inSymbols.map(symbolLabel).join("＋"))}
+function rotationQuote(symbol,time){
+  var q=S.pr[symbol],at=q&&(q.qt?q.qt*1000:q.at);
+  return q&&q.p>0&&(!at||at>=time)?q.p:null;
+}
+/* Null means the price is not known yet. */
+function rotationEnd(g,t){
+  if(!g.back.length||g.left>0)return rotationQuote(t.symbol,tsOf(t));
+  var key=t.action==="sell"?"outPrice":"inPrice";
+  return rotationSum(g.back,function(b){return b[key]*b.qty})/rotationSum(g.back,function(b){return b.qty});
+}
+function rotationCurrency(g){
+  var list=g.outs.concat(g.ins),cur=list[0].cur||"USD";
+  return list.every(function(t){return (t.cur||"USD")===cur})?cur:null;
+}
+function rotationResult(g){
+  var cur=rotationCurrency(g);if(!cur)return null;
+  var share=g.back.length?g.left/g.inQty:1,total=0;
+  if(share>0){
+    var moves=g.outs.concat(g.ins).map(function(t){
+      var end=rotationEnd(g,t);
+      return end==null?NaN:(t.action==="sell"?-1:1)*t.qty*(end-t.price);
+    });
+    total=share*moves.reduce(function(sum,v){return sum+v},0);
+  }
+  g.back.forEach(function(b){
+    total+=b.qty*(b.inPrice-g.inPrice)-g.outQty*b.qty/g.inQty*(b.outPrice-g.outPrice);
+  });
+  return isFinite(total)?total*(cur==="TWD"?1000:1):null;
+}
+function rotationResultText(g){
+  var cur=rotationCurrency(g),v=rotationResult(g);
+  if(!cur)return ' <b>幣別不同，請看漲跌幅</b>';
+  if(v==null)return ' <b>待報價</b>';
+  return ' <b style="color:var(--'+(v>=0?'up':'down')+')">'+(v>=0?'多 ':'少 ')+H(moneySign(cur)+(cur==="TWD"?fmTW:fm)(Math.abs(v)))+'</b>';
+}
+function rotationMove(label,price,end,cur){
+  if(end==null)return label+' 待報價';
+  var pct=(end/price-1)*100;
+  return label+' '+holdingPrice(end,cur)+' <span style="color:var(--'+(pct>=0?'up':'down')+')">'+(pct>=0?'+':'')+fm(pct)+'%</span>';
+}
+function rotationOldHtml(t,legs){
+  if(!legs||S.hide)return "";
+  return legs.map(function(l){
+    var cur=symCur(l.symbol,"USD");
+    return '<div class="rotation-report"><b>'+(t.action==="sell"?'換入':'換出')+' '+esc(symbolLabel(l.symbol))+'</b> 當時 '+holdingPrice(l.price,cur)+' · '+
+      rotationMove('現價',l.price,rotationQuote(l.symbol,tsOf(t)),cur)+'<br>還沒連到交易 <button type="button" class="fchip" onclick="editTrade('+jsq(t.id)+')">選擇交易</button></div>';
+  }).join("");
+}
+function editTrade(id){var t=findTr(id);if(!t)return;S.ed=JSON.parse(JSON.stringify(t));initF(S.ed);set({v:"form"})}
+function rotationCard(g,old){
+  var closed=g.back.length>0&&g.left===0,last=g.back[g.back.length-1];
+  var h='<div class="card rotation-card"><div class="rotation-head"><span>'+rotationTitle(g)+'</span>'+
+    (last?'<span class="badge">'+last.date.slice(5).replace("-","/")+(closed?' 已換回':' 部分換回')+'</span>':'')+'</div>';
+  g.outs.concat(g.ins).forEach(function(t){
+    var sell=t.action==="sell",tw=t.cur==="TWD",ps=moneySign(t.cur),f=tw?fmTW:fm;
+    h+='<div class="rotation-row"><div><span class="badge '+(sell?'sell-bg':'buy-bg')+'">'+(sell?'賣出':'買入')+'</span> '+(tw?'<span class="badge tw-bg">台</span> ':'')+(isMargin(t)?'<span class="badge mgn-bg">融</span> ':'')+
+      '<b style="color:var(--text)">'+esc(symbolLabel(t.symbol))+'</b> @'+ps+fmP(t.price,tw)+
+      '<br>'+rotationMove(closed?(sell?'換回價':'賣出價'):'現價',t.price,rotationEnd(g,t),t.cur)+
+      '<br>'+H(fmQ(t.qty)+(tw?' 張':' 股'))+' · '+H(ps+f(trGross(t)))+tradeFeeText(t,ps,f)+' · <span style="white-space:nowrap">'+dtLabel(t)+'</span>'+noteHtml(t)+rotationOldHtml(t,old.get(String(t.id)))+'</div>'+
+      '<button aria-label="編輯 '+esc(t.symbol)+'" onclick="editTrade('+jsq(t.id)+')">✏️</button><button aria-label="刪除 '+esc(t.symbol)+'" onclick="set({del:findTr('+jsq(t.id)+')})">🗑</button></div>';
+  });
+  h+='<div class="rotation-result"><span>比沒換</span><span>'+rotationResultText(g)+'</span></div>';
+  var cur=rotationCurrency(g),out=rotationSum(g.outs,trGross),into=rotationSum(g.ins,trGross);
+  if(cur&&Math.abs(out-into)>Math.max(out,into)*.1){
+    var money=function(v){return H(moneySign(cur)+(cur==="TWD"?fmTW:fm)(v))};
+    h+='<div class="rotation-report">賣出 '+money(out)+'，買入 '+money(into)+'，差額當作現金，不計漲跌。</div>';
+  }
+  return h+'</div>';
+}
+/* Trades the form can link to: spot trades on the other side, nearest in time first. */
+function rotationOptions(){
+  var sell=F.action==="sell",sym=formSymbol(),at=tsOf({date:F.date,tm:F.tm}),links=new Set(F.rotLinks||[]);
+  return S.tr.filter(function(t){
+    return t.type!=="option"&&String(t.id)!==String(F.id)&&t.symbol!==sym&&(t.action==="sell")!==sell&&snapshotSymbol(t.symbol)&&
+      (links.has(String(t.id))||Math.abs(tsOf(t)-at)<=(F.rotMore?60:3)*864e5);
+  }).sort(function(a,b){return Math.abs(tsOf(a)-at)-Math.abs(tsOf(b)-at)}).filter(function(t,i){return i<(F.rotMore?30:3)||links.has(String(t.id))});
+}
+function rotationPicked(){
+  var links=new Set(F.rotLinks||[]);
+  return rotationOptions().filter(function(t){return links.has(String(t.id))});
+}
+function paintRotation(){var box=document.getElementById("rotationBox");if(box)box.innerHTML=rotationFields()}
+function pickRotation(id){
+  readF();var links=F.rotLinks||[],t=findTr(id);if(!t)return;
+  if(links.includes(id))F.rotLinks=links.filter(function(x){return x!==id});
+  else{
+    F.rotLinks=links.concat(id);
+    F.rotOld=(F.rotOld||[]).filter(function(l){return l.symbol!==t.symbol});
+  }
+  paintRotation();
+}
+function dropRotation(index){readF();F.rotOld.splice(index,1);paintRotation()}
+function moreRotation(){readF();F.rotMore=true;paintRotation()}
+function rotationFields(){
+  var sell=F.action==="sell",list=rotationOptions(),links=new Set(F.rotLinks||[]),old=F.rotOld||[];
+  var h='<section class="rotation-form">';
+  if(list.length||old.length||F.rotMore)h+='<b>'+(sell?'這筆賣出換成哪筆買入？':'這筆是用哪筆賣出換來的？')+'</b><p class="opt-note">不是換倉就不用選。可以選多筆，連好後交易清單會合併成一張。</p>';
+  old.forEach(function(l,i){
+    h+='<div class="opt-note">舊紀錄填的是 '+esc(symbolLabel(l.symbol))+' '+holdingPrice(l.price,symCur(l.symbol,"USD"))+'，還沒連到交易。請在下方選擇。<br><button type="button" class="fchip" onclick="dropRotation('+i+')">移除舊紀錄</button></div>';
+  });
+  list.forEach(function(t){
+    var id=String(t.id),on=links.has(id);
+    h+='<button type="button" class="rotation-pick" aria-pressed="'+on+'" onclick="pickRotation('+jsq(id)+')">'+(on?'✓ ':'')+(sell?'買入 ':'賣出 ')+esc(symbolLabel(t.symbol))+' '+
+      H(fmQ(t.qty)+(t.cur==="TWD"?' 張':' 股'))+' @ '+holdingPrice(t.price,t.cur)+'<br>'+dtLabel(t)+'</button>';
+  });
+  if(!list.length&&F.rotMore)h+='<div class="opt-note">前後 60 天沒有可連結的交易。</div>';
+  if(!F.rotMore)h+='<button type="button" class="fchip" onclick="moreRotation()">'+(list.length?'找更早或更晚的交易':'＋ 連結換倉')+'</button>';
+  return h+'</section>';
 }
 function optionInput(name,label,type,value,attrs){
   return '<label>'+label+'<input class="inp" name="'+name+'" id="opt_'+name+'" type="'+type+'" value="'+esc(value)+'" '+(attrs||"")+'></label>';
@@ -2531,7 +2680,9 @@ function optionClosedDetail(c){
 function initF(t){
   if(t){F={marginPct:marginPercent(t)||100,type:t.type||"stock",symbol:t.symbol||"",action:t.action||"buy",price:t.price||"",qty:t.qty||"",date:t.date||localDate(),tm:t.tm||"",cur:t.cur||"USD",id:t.id,note:tradeNote(t),lots:(t.lots&&t.lots.slice)?t.lots.slice():[],
     fd:(t.fd==="margin")?"margin":"cash",fr:savedFeeEstimate(t)||+t.fr||0,fee:trFee(t),feeMode:savedFeeEstimate(t)?"annual":"amount"};
-    F.rotation=rotationLegs(t).map(function(l){return {symbol:l.symbol,price:l.price}});
+    var rotations=rotationGroups(S.tr),key=String(t.id);
+    F.rotLinks=Array.from(new Set(rotations.edges.filter(function(e){return e.includes(key)}).map(function(e){return e[0]===key?e[1]:e[0]})));
+    F.rotOld=(rotations.old.get(key)||[]).map(function(l){return {symbol:l.symbol,price:l.price}});
     F.broker=brokerOf(t);F.feeActual=!!t.feeActual;
     if(t.feeModel===IBKR_TIERED)F.feeMode="tiered";
     else if(!savedFeeEstimate(t)&&+t.fr>0)F.feeMode="stored-rate";
@@ -2599,6 +2750,7 @@ function updTot(){
   paintTotals();
   var btn=document.getElementById("sbtn");if(btn)btn.disabled=!(F.symbol&&F.price&&F.qty&&+F.price>0&&+F.qty>0);
   var lb=document.getElementById("lotsBox");if(lb)lb.innerHTML=buildLotsHtml();
+  paintRotation();
   paintFormExtras();
 }
 function changeFormFee(mode,value){
@@ -2629,16 +2781,8 @@ function submitF(){readF();
   var t={id:F.id||uid(),type:F.type,symbol:sym,action:F.action,price:+F.price,qty:+F.qty,date:F.date,tm:F.tm||"",cur:cur};
   if(t.type!=="crypto")t.broker=F.broker==="CATHAY"?"CATHAY":"IBKR";
   var note=tradeNote(F);if(note)t.note=note;
-  if(F.rotation&&F.rotation.length){
-    var legs=F.rotation.map(function(l){return {symbol:l.symbol.trim().toUpperCase(),price:Number(l.price)}});
-    if(legs.some(function(l){return !snapshotSymbol(l.symbol)||!Number.isFinite(l.price)||l.price<=0})){
-      alert("請填寫每檔換倉股票的代號與正數價格，或移除空白欄位。");return;
-    }
-    if(new Set([sym].concat(legs.map(function(l){return l.symbol}))).size!==legs.length+1){
-      alert("換倉比較請使用不同的股票代號。");return;
-    }
-    t.rotation=legs;
-  }
+  var linked=rotationPicked(),legs=linked.map(function(x){return {symbol:x.symbol,price:x.price,id:x.id}}).concat((F.rotOld||[]).filter(function(l){return l.symbol!==sym}));
+  if(legs.length)t.rotation=legs;
   /* Rate and fee fields are optional on historical trades. */
   var fr=+F.fr||0;if(fr<0)fr=0;
   var fee=+F.fee||0;if(fee<0)fee=0;
@@ -2664,6 +2808,18 @@ function submitF(){readF();
   if(S.ed&&!findTr(t.id)){alert("這筆交易已被刪除，請返回交易清單。");return}
   var next=S.ed?S.tr.map(function(old){return old.id===t.id?t:old}):S.tr.concat(t);
   if(S.ed&&S.ed.fifoOrder!=null)t.fifoOrder=S.ed.fifoOrder;
+  if(S.ed){
+    /* The other side may hold the link. Remove it there when it was deselected here. */
+    var keep=new Set(linked.map(function(x){return String(x.id)}));
+    next=next.map(function(o){
+      if(o===t||keep.has(String(o.id))||!rotationLegs(o).length)return o;
+      var rest=o.rotation.filter(function(l){var x=rotationTarget(o,l,S.tr);return !x||String(x.id)!==String(t.id)});
+      if(rest.length===o.rotation.length)return o;
+      var copy=Object.assign({},o,{rotation:rest,u:Math.max(Date.now(),(+o.u||0)+1)});
+      if(!rest.length)delete copy.rotation;
+      return copy;
+    });
+  }
   if(!storeTrades(next))return;
   if(!S.ed&&F.chosenRate!=null&&!cathayForm())saveDefFee(cur,F.type,F.chosenRate);
   S.ed=null;S.v="trades";snapHistory();toast("已儲存 ✓");scheduleSync();setTimeout(function(){fetchPrices(true)},500)}
@@ -3246,6 +3402,7 @@ function reconPage(){
 function tradeResults(){
   var h="",query=(S.trF.q||"").trim().toUpperCase();
     var tFrom=filterFrom(S.trF.r),tTo=filterTo(S.trF.r);
+    var rotations=rotationGroups(S.tr),shown=new Set();
     var tFiltered=S.tr.filter(function(t){
       if(tFrom&&(!t.date||t.date<tFrom)||tTo&&t.date>tTo)return false;
       if(S.trF.s!=="all"&&t.symbol!==S.trF.s)return false;
@@ -3256,6 +3413,8 @@ function tradeResults(){
     var tIx={};for(var ti=0;ti<S.tr.length;ti++)tIx[S.tr[ti].id]=ti;
     var sorted=tFiltered.sort(function(a,b){var ka=dtKey(a),kb=dtKey(b);if(ka!==kb)return ka<kb?1:-1;return(tIx[b.id]||0)-(tIx[a.id]||0)});
     for(var i=0;i<sorted.length;i++){var t=sorted[i],tSym=t.symbol||"???",tPrice=t.price||0,tQty=t.qty||0,buy=t.action==="buy",tw=t.cur==="TWD",ps=moneySign(t.cur),f=tw?fmTW:fm;
+      var g=rotations.byId.get(String(t.id));
+      if(g){if(!shown.has(g)){shown.add(g);h+=rotationCard(g,rotations.old)}continue}
       if(t.type==="option"){
         h+='<div class="card"><b>'+esc(symbolLabel(t.symbol))+'</b><div class="opt-note">'+optionAction(t)+' · '+H(t.qty+" 口 @ US$"+t.price)+' · '+dtLabel(t)+'</div>';
         h+='<div>'+H(optionCashText(t.action,t.price,t.qty,optionContract(t.symbol).mult,trFee(t)))+tradeFeeText(t,"US$",fm)+'</div>'+tradeNoteHtml(t)+'<div class="opt-buttons">';
@@ -3967,7 +4126,7 @@ function render(passive){try{
     }
     h+='<div class="trade-grid"><label>日期<input class="inp" id="f_d" type="date" value="'+F.date+'" onchange="updTot()"></label><label>時間<input class="inp" id="f_t" type="time" value="'+(F.tm||"")+'" onchange="updTot()"></label></div>';
     h+='<div id="lotsBox">'+buildLotsHtml()+'</div>';
-    h+=tradeNoteField(F)+rotationFields();
+    h+=tradeNoteField(F)+'<div id="rotationBox">'+rotationFields()+'</div>';
     var ok=F.symbol&&F.price&&F.qty&&+F.price>0&&+F.qty>0;
     h+='<div style="display:flex;gap:10px;margin-top:10px"><button class="bs" onclick="S.ed=null;initF();set({v:\'home\'})">取消</button><button class="bp" id="sbtn" onclick="submitF()" '+(ok?"":"disabled")+'>'+(S.ed?"更新":"儲存")+'</button></div>';
     h+='</div></div></div>';h+=nav("form");fin(h);return}
