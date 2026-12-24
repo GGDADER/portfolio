@@ -301,7 +301,7 @@ html,body{font-family:-apple-system,'SF Pro Display','Noto Sans TC',system-ui,sa
 /* ============================================================
    ===============  設定區（要改參數改這裡）  ==================
    ============================================================ */
-var APP_VER="v10.24";       /* 本檔版本，改動時請一併更新 */
+var APP_VER="v10.24.1";       /* 本檔版本，改動時請一併更新 */
 var GAS_VER="v14.1";         /* 需搭配的 Apps Script 版本（?action=ping 可驗證）*/
 
 /* 網路逾時與輪詢間隔（毫秒）。任何一次「更新報價」都不會超過 REFRESH_TIMEOUT_MS，
@@ -310,7 +310,7 @@ var FETCH_TIMEOUT_MS=9000;     /* 單一報價請求（Finnhub）*/
 var GAS_TIMEOUT_MS=40000;      /* 經 GAS 的單筆請求（台股、年初基準）：Google 端有時要 30 秒才開始執行 */
 var BATCH_TIMEOUT_MS=40000;    /* 批次報價（GAS）*/
 var RATE_TIMEOUT_MS=8000;      /* 匯率 */
-var REFRESH_TIMEOUT_MS=90000;  /* 整次更新的保險絲（批次＋台股各可能等 40 秒）*/
+var REFRESH_TIMEOUT_MS=130000; /* 整次更新的保險絲（批次、盤前盤後補查、台股各可能等 40 秒）*/
 var CLOUD_TIMEOUT_MS=45000;    /* 雲端下載 */
 var SYNC_POST_TIMEOUT_MS=70000;/* 寫入：GAS 端最多為了鎖等 25 秒，再加上 Google 端的延遲 */
 var GAS_COOL_MS=[120000,300000,600000];/* GAS 沒回應後，自動更新暫停呼叫它：2 → 5 → 10 分鐘 */
@@ -1514,6 +1514,40 @@ function batchQuotes(syms,night){
     .then(function(d){if(d&&d.ok){gasOkNow();return d.q||{}}if(d&&/too many|quota|次數/i.test(String(d.e||"")))gasTrip();return{}})
     .catch(function(){gasTrip();return{}})
 }
+/* Yahoo's one-day chart can keep serving the previous session long after premarket opens
+   (seen 2026-12-24), so every batch quote is hours old. Its quote endpoint, which the
+   script's probe action reads one symbol at a time, still carries the live price. */
+function usDay(ms){return easternClock(ms).toISOString().slice(0,10)}
+function sessionQuote(sym){
+  return fetchT(GS+"?action=probe&sym="+encodeURIComponent(sym)+"&_t="+Date.now(),{cache:"no-store"},GAS_TIMEOUT_MS)
+    .then(function(r){return r.json()})
+    .then(function(d){
+      if(!d||!d.ok)return null;
+      gasOkNow();
+      var f=d.sessionFields||{},side=d.marketState==="PRE"?"pre":d.marketState==="POST"?"post":"";
+      if(!side)return null;
+      var price=+f[side+"MarketPrice"],ts=+f[side+"MarketTime"],now=Date.now();
+      if(!(price>0&&isFinite(price)&&ts>0)||ts*1000>now||usDay(ts*1000)!==usDay(now))return null;
+      return {p:price,ts:ts,sess:side,src:"y",rp:+d.regularMarketPrice||null,prev:+d.regularMarketPreviousClose||null};
+    }).catch(function(){gasTrip();return null});
+}
+function fillSessionQuotes(symbols,quotes,silent){
+  var now=Date.now(),et=easternClock(now),minutes=et.getUTCHours()*60+et.getUTCMinutes();
+  if(!GS||gasCooling()||!usMarketLive())return Promise.resolve(quotes);
+  var tried=S._sessionTry||(S._sessionTry={});
+  var due=symbols.filter(function(s){
+    var q=quotes[s];
+    if(isJP(s)||(silent&&now-(tried[s]||0)<600000))return false;
+    if(!q)return minutes<570||minutes>=960;
+    return (q.sess==="pre"||q.sess==="post")&&usDay(q.ts*1000)!==usDay(now);
+  }).slice(0,12);
+  return Promise.all(due.map(function(s){
+    return sessionQuote(s).then(function(q){
+      /* No trade yet this session: ask again in ten minutes, not on every poll. */
+      if(q){delete tried[s];if(!quotes[s]||q.ts>quotes[s].ts)quotes[s]=q}else tried[s]=now;
+    });
+  })).then(function(){return quotes});
+}
 function fetchRate(){
   return fetchT("https://open.er-api.com/v6/latest/USD",{},RATE_TIMEOUT_MS)
     .then(function(r){return r.json()})
@@ -1748,6 +1782,7 @@ function fetchPrices(silent){
   S._pw=setTimeout(function(){finish(0,0,"\u66f4\u65b0\u903e\u6642\uff0c\u8acb\u518d\u8a66\u4e00\u6b21")},REFRESH_TIMEOUT_MS);
 
   var usSyms=[];for(var ui=0;ui<quotePositions.length;ui++){if(!isTW(quotePositions[ui].s)&&!skip[quotePositions[ui].s])usSyms.push(quotePositions[ui].s)}
+  var stockSyms=quotePositions.filter(function(x){return x.cur==="USD"&&x.tp!=="crypto"&&usSyms.includes(x.s)}).map(function(x){return x.s});
   if(!cool)for(ui=0;ui<usSyms.length;ui++)att[usSyms[ui]]=now;
   optionRequests.forEach(function(item){att[item.symbol]=now});
   function nowSec(){return Math.floor(Date.now()/1000)}
@@ -1756,7 +1791,7 @@ function fetchPrices(silent){
      Neither ever rejects (both swallow their own errors), so Promise.all can't short out. */
   var rateDue=quotePositions.length||now-(S._fxTry||0)>300000;
   if(rateDue)S._fxTry=now;
-  Promise.all([rateDue?fetchRate():null,cool?{}:portfolioQuotes(usSyms,optionRequests,night)]).then(function(res){
+  Promise.all([rateDue?fetchRate():null,cool?{}:portfolioQuotes(usSyms,optionRequests,night).then(function(q){return fillSessionQuotes(stockSyms,q,silent)})]).then(function(res){
     if(!alive())return null;
     var bq=res[1]||{},np={};for(var k in S.pr)np[k]=S.pr[k];
     var miss=[],ok=0,stale=0;
@@ -1972,7 +2007,7 @@ function buildChartSeries(hist,currency){
     var eq=h.valuationPending?null:mv+external+cash-db,pnl=mv-ci;
     if(h.pnlBasis==="daily")pnl=currency==="TWD"?h.pnl_u*r+h.pnl_t:h.pnl_u+h.pnl_t/r;
     if(h.pnlBasis==="incomplete")pnl=null;
-    out.push({d:h.d,mv:mv,db:db,eq:eq,ci:ci,net:eq!=null&&pnl!=null?eq-pnl:null,pnl:pnl})
+    out.push({d:h.d,mv:mv,held:h.valuationPending?null:mv+external,db:db,eq:eq,ci:ci,net:eq!=null&&pnl!=null?eq-pnl:null,pnl:pnl})
   }
   var idx=100;out[0].twr=100;
   for(var i=1;i<out.length;i++){
@@ -4204,7 +4239,8 @@ function render(passive){try{
 
       /* === TODAY HERO CARD === */
       var hist=ld(HK,[]),series=buildChartSeries(hist),sparkSeries=[];
-      if(series.length>=2){var sparkRange=series.slice(Math.max(0,series.length-30));for(var i=0;i<sparkRange.length;i++)sparkSeries.push({v:sparkRange[i].mv})}
+      /* Every holding, including the ones kept outside the ledger totals; leaving those out drew a false crash. */
+      series.slice(-30).forEach(function(x){if(x.held!=null)sparkSeries.push({v:x.held})});
       var heroCol=tDay>=0?"#00FF88":"#FF5252";
       h+='<div class="today-card '+(tDay>=0?"":"down")+'">';
       if(sparkSeries.length>=2)h+='<div class="today-spark">'+sparkline(sparkSeries,96,42,heroCol)+'</div>';

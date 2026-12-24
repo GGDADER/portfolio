@@ -201,6 +201,71 @@ class PortfolioTests(unittest.TestCase):
         p.evaluate("""S.pr.TEST={p:303,pc:300,rp:303,sess:'regular',qt:Date.now()/1000,at:Date.now()};render()""")
         expect(hero.locator(".today-val")).to_have_text("+$300.00")
 
+    def test_premarket_falls_back_when_the_batch_still_serves_yesterday(self):
+        p = self.page
+        self.empty_custom_book()
+        p.clock.set_fixed_time("2026-12-24T08:55:00-05:00")
+        requests = []
+        state = dict(market="PRE", fields=dict(preMarketPrice=307, preMarketTime=1798120440))
+
+        def gas(route):
+            query = parse_qs(urlsplit(route.request.url).query)
+            action = query.get("action", [""])[0]
+            requests.append((action, query.get("sym", query.get("syms", [""]))[0]))
+            if action == "quotes":
+                old = 1798074000  # 2026-12-23 20:00 ET
+                return route.fulfill(json={"ok": True, "q": {
+                    "TEST": dict(p=299, rp=300, prev=290, sess=state["market"].lower(), ts=old, src="bar")}})
+            if action == "probe":
+                return route.fulfill(json={"ok": True, "marketState": state["market"], "regularMarketPrice": 300,
+                                           "regularMarketPreviousClose": 290, "sessionFields": state["fields"]})
+            return route.fulfill(json={"ok": False})
+        self.ctx.route("**/gas?action=quotes*", gas)
+        self.ctx.route("**/gas?action=probe*", gas)
+        p.evaluate("""() => {
+            S.cur='USD';fetchRate=async()=>null;fetchOne=async()=>null;S.pr={};
+            S.tr=[{id:'pos',symbol:'TEST',type:'stock',action:'buy',qty:100,price:250,date:'2026-11-01',cur:'USD'}];
+            S.pr={TEST:{p:302,pc:290,rp:300,sess:'overnight',src:'y-night',at:Date.now()-18e6,
+              qt:Date.parse('2026-12-24T03:55:00-05:00')/1000}};S.lastUp=new Date();render();
+        }""")
+        status = p.locator(".pst")
+        expect(status).to_contain_text("報價 5 小時前")
+        p.evaluate("fetchPrices(false)")
+        p.wait_for_function("!S.pBusy && S.pr.TEST.p===307")
+        expect(status).to_contain_text("報價 即時")
+        expect(status).to_contain_text("盤前")
+        # Against yesterday's regular close, not the close before it.
+        expect(p.locator(".today-card .today-val")).to_have_text("+$700.00")
+
+        # No premarket trade yet: keep the held price and do not ask again on the next poll.
+        state["fields"] = {}
+        p.evaluate("S.pr.TEST={...S.pr.TEST,p:302,qt:S.pr.TEST.qt-900};fetchPrices(false)")
+        p.wait_for_function("!S.pBusy")
+        self.assertEqual(p.evaluate("S.pr.TEST.p"), 302)
+        requests.clear()
+        p.clock.set_fixed_time("2026-12-24T08:57:00-05:00")
+        p.evaluate("fetchPrices(true)")
+        p.wait_for_function("!S.pBusy")
+        self.assertEqual([r for r in requests if r[0] == "probe"], [])
+
+        # A quote from an earlier day is never accepted.
+        state["fields"] = dict(preMarketPrice=280, preMarketTime=1798074000)
+        p.evaluate("fetchPrices(false)")
+        p.wait_for_function("!S.pBusy")
+        self.assertEqual(p.evaluate("S.pr.TEST.p"), 302)
+
+    def test_today_sparkline_counts_holdings_outside_the_ledger(self):
+        p = self.page
+        p.wait_for_function("S.synced && !S.syncing && !S.pBusy && !S._syT")
+        p.evaluate("""() => {
+            window.sparkValues=null;const draw=sparkline;
+            sparkline=(series,...rest)=>{sparkValues=series.map(x=>x.v);return draw(series,...rest)};
+            sv(HK,[{d:'2026-11-16',u:1000,ci_u:900},{d:'2026-11-17',u:480,ext_u:530,ci_u:430},
+              {d:'2026-11-18',u:300,ci_u:900,valuationPending:true},{d:'2026-11-19',u:1020,ci_u:900}]);
+            S.cur='USD';S.v='home';render();
+        }""")
+        self.assertEqual(p.evaluate("sparkValues"), [1000, 1010, 1020])
+
     def test_annual_opening_rollover_manual_override_and_cash_flows(self):
         p = self.page
         p.wait_for_function("S.synced && !S.syncing && !S.pBusy && !S._syT")
