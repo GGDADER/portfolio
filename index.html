@@ -301,7 +301,7 @@ html,body{font-family:-apple-system,'SF Pro Display','Noto Sans TC',system-ui,sa
 /* ============================================================
    ===============  設定區（要改參數改這裡）  ==================
    ============================================================ */
-var APP_VER="v10.24.1";       /* 本檔版本，改動時請一併更新 */
+var APP_VER="v10.24.2";       /* 本檔版本，改動時請一併更新 */
 var GAS_VER="v14.1";         /* 需搭配的 Apps Script 版本（?action=ping 可驗證）*/
 
 /* 網路逾時與輪詢間隔（毫秒）。任何一次「更新報價」都不會超過 REFRESH_TIMEOUT_MS，
@@ -1538,7 +1538,7 @@ function fillSessionQuotes(symbols,quotes,silent){
   var due=symbols.filter(function(s){
     var q=quotes[s];
     if(isJP(s)||(silent&&now-(tried[s]||0)<600000))return false;
-    if(!q)return minutes<570||minutes>=960;
+    if(!q)return minutes<570||minutes>=usCloseHour(et)*60;
     return (q.sess==="pre"||q.sess==="post")&&usDay(q.ts*1000)!==usDay(now);
   }).slice(0,12);
   return Promise.all(due.map(function(s){
@@ -1602,11 +1602,37 @@ function etOffset(ms){var y=new Date(ms).getUTCFullYear();
   var m1=new Date(Date.UTC(y,2,1)).getUTCDay(),st=Date.UTC(y,2,1+((7-m1)%7)+7,7);
   var n1=new Date(Date.UTC(y,10,1)).getUTCDay(),en=Date.UTC(y,10,1+((7-n1)%7),6);
   return(ms>=st&&ms<en)?-4:-5}
+/* NYSE full-day closures, worked out from the exchange's rules. `t` is a calendar date at UTC
+   midnight. Good Friday follows Easter; a holiday on a weekend moves to the nearest weekday,
+   except New Year's Day on a Saturday, which is not made up. One-off closures are not covered. */
+function usHoliday(t){
+  var y=t.getUTCFullYear(),day=Date.UTC(y,t.getUTCMonth(),t.getUTCDate());
+  function weekday(month,which,nth){var first=new Date(Date.UTC(y,month,1)).getUTCDay();return Date.UTC(y,month,1+(which-first+7)%7+(nth-1)*7)}
+  function observed(month,date){var d=Date.UTC(y,month,date),w=new Date(d).getUTCDay();return d+(w===6?-86400000:w===0?86400000:0)}
+  var a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,g=Math.floor((8*b+13)/25),h=(19*a+b-d-g+15)%30,
+    i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),n=h+l-7*m+114;
+  var easter=Date.UTC(y,Math.floor(n/31)-1,n%31+1),newYear=Date.UTC(y,0,1);
+  if(new Date(newYear).getUTCDay()===0)newYear+=86400000;
+  var memorial=weekday(4,1,5);if(new Date(memorial).getUTCMonth()!==4)memorial-=7*86400000;
+  return [newYear,weekday(0,1,3),weekday(1,1,3),easter-2*86400000,memorial,observed(5,19),observed(6,4),
+    weekday(8,1,1),weekday(10,4,4),observed(11,25)].includes(day);
+}
+function usTradingDay(t){var w=t.getUTCDay();return w>0&&w<6&&!usHoliday(t)}
+/* 13:00 closes: the day after Thanksgiving, Christmas Eve, and July 3 before a weekday holiday. */
+function usEarlyClose(t){
+  if(!usTradingDay(t))return false;
+  var m=t.getUTCMonth(),d=t.getUTCDate(),w=t.getUTCDay();
+  return (m===10&&w===5&&d>=23&&d<=29)||(m===11&&d===24)||(m===6&&d===3&&w<5);
+}
+function usCloseHour(t){return usEarlyClose(t)?13:16}
+function usEndHour(t){return usEarlyClose(t)?17:20}
+function utcDate(t){return new Date(Date.UTC(t.getUTCFullYear(),t.getUTCMonth(),t.getUTCDate()))}
+function prevUsDay(t){do{t=new Date(t.getTime()-86400000)}while(!usTradingDay(t));return t}
 function prevWeekday(t){do{t=new Date(t.getTime()-86400000)}while(t.getUTCDay()===0||t.getUTCDay()===6);return t}
-/* The regular-session close that a quote's previous-close refers to: 16:00 ET on the weekday
-   before the ET trading day the quote belongs to. */
-function etCloseBefore(ms){var e=new Date(ms+etOffset(ms)*3600000),t=prevWeekday(new Date(Date.UTC(e.getUTCFullYear(),e.getUTCMonth(),e.getUTCDate())));
-  var g=Date.UTC(t.getUTCFullYear(),t.getUTCMonth(),t.getUTCDate(),16,0);return g-etOffset(g)*3600000}
+/* The regular-session close that a quote's previous-close refers to: the close of the trading
+   day before the ET trading day the quote belongs to. */
+function etCloseBefore(ms){var t=prevUsDay(utcDate(easternClock(ms)));
+  var g=Date.UTC(t.getUTCFullYear(),t.getUTCMonth(),t.getUTCDate(),usCloseHour(t),0);return g-etOffset(g)*3600000}
 /* Same idea for TWSE (13:30 Taipei close; a session is "today" from 09:00). */
 function twCloseBefore(ms){var e=new Date(ms+8*3600000),hm=e.getUTCHours()*60+e.getUTCMinutes(),t=new Date(Date.UTC(e.getUTCFullYear(),e.getUTCMonth(),e.getUTCDate()));
   if(t.getUTCDay()===0||t.getUTCDay()===6||hm<540)t=prevWeekday(t);
@@ -1614,6 +1640,8 @@ function twCloseBefore(ms){var e=new Date(ms+8*3600000),hm=e.getUTCHours()*60+e.
 function overnightStart(ms){
   var et=new Date(ms+etOffset(ms)*3600000),day=et.getUTCDay(),h=et.getUTCHours();
   if(!(h>=20&&day<=4)&&!(h<4&&day>=1&&day<=5))return 0;
+  /* The night belongs to the next trading date, and does not trade ahead of a holiday. */
+  if(usHoliday(new Date(utcDate(et).getTime()+(h>=20?86400000:0))))return 0;
   var base=Date.UTC(et.getUTCFullYear(),et.getUTCMonth(),et.getUTCDate()-(h<4?1:0),20);
   return base-etOffset(base)*3600000;
 }
@@ -1622,7 +1650,7 @@ function overnightStart(ms){
 function usPreopenStart(ms){
   var night=overnightStart(ms);if(night)return night;
   var e=easternClock(ms),minutes=e.getUTCHours()*60+e.getUTCMinutes();
-  if(e.getUTCDay()===0||e.getUTCDay()===6||minutes<240||minutes>=570)return 0;
+  if(!usTradingDay(e)||minutes<240||minutes>=570)return 0;
   return Date.UTC(e.getUTCFullYear(),e.getUTCMonth(),e.getUTCDate(),-4)-etOffset(ms)*3600000;
 }
 function dayReferenceClose(q,cur,type){
@@ -1644,16 +1672,16 @@ function jpCloseBefore(ms){
   var d=new Date(ms+9*3600000),prev=prevWeekday(new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate())));
   return prev.getTime()+6.5*3600000;
 }
-function usMarketLive(){var et=new Date(Date.now()+etOffset(Date.now())*3600000),d=et.getUTCDay(),h=et.getUTCHours()+et.getUTCMinutes()/60;if(d===0||d===6)return false;return h>=4&&h<20}
+function usMarketLive(){var et=easternClock(Date.now()),h=et.getUTCHours();return usTradingDay(et)&&h>=4&&h<usEndHour(et)}
 function twMarketLive(ms){var e=new Date((ms||Date.now())+8*3600000),d=e.getUTCDay(),hm=e.getUTCHours()*60+e.getUTCMinutes();return d>=1&&d<=5&&hm>=540&&hm<815}
 /* The most recent TWSE close (13:30 Taipei, weekdays) at or before ms. */
 function twLastClose(ms){var e=new Date(ms+8*3600000),hm=e.getUTCHours()*60+e.getUTCMinutes(),t=new Date(Date.UTC(e.getUTCFullYear(),e.getUTCMonth(),e.getUTCDate()));
   if(t.getUTCDay()===0||t.getUTCDay()===6||hm<810)t=prevWeekday(t);
   return Date.UTC(t.getUTCFullYear(),t.getUTCMonth(),t.getUTCDate(),13,30)-8*3600000}
-/* The most recent end of the US extended session (20:00 ET, weekdays) at or before ms. */
-function usLastEnd(ms){var e=new Date(ms+etOffset(ms)*3600000),t=new Date(Date.UTC(e.getUTCFullYear(),e.getUTCMonth(),e.getUTCDate()));
-  if(t.getUTCDay()===0||t.getUTCDay()===6||e.getUTCHours()<20)t=prevWeekday(t);
-  var g=Date.UTC(t.getUTCFullYear(),t.getUTCMonth(),t.getUTCDate(),20,0);return g-etOffset(g)*3600000}
+/* The most recent end of the US extended session (20:00 ET, or 17:00 after an early close) at or before ms. */
+function usLastEnd(ms){var e=easternClock(ms),t=utcDate(e);
+  if(!usTradingDay(t)||e.getUTCHours()<usEndHour(t))t=prevUsDay(t);
+  var g=Date.UTC(t.getUTCFullYear(),t.getUTCMonth(),t.getUTCDate(),usEndHour(t),0);return g-etOffset(g)*3600000}
 /* Staleness only matters for a market that is trading right now: at night the TW quote is
    simply the close, and on a weekend every quote is. */
 function liveQuoteAge(pf){var now=Date.now(),us=usMarketLive()||overnightStart(now),tw=twMarketLive(now),best=0,need=false,i,x,d,t;
@@ -1666,9 +1694,9 @@ function optionQuoteRequests(book,now,silent,attempts){
   var out=[];
   if(!GS||(silent&&gasCooling()))return out;
   var et=easternClock(now),today=et.toISOString().slice(0,10);
-  var minutes=et.getUTCHours()*60+et.getUTCMinutes(),day=et.getUTCDay();
+  var minutes=et.getUTCHours()*60+et.getUTCMinutes();
   // Leave time after the close for the delayed final trade to arrive.
-  var trading=day>0&&day<6&&minutes>=570&&minutes<1000;
+  var trading=usTradingDay(et)&&minutes>=570&&minutes<usCloseHour(et)*60+40;
   var interval=trading?POLL_LIVE_MS:3600000;
   book.groups.forEach(function(g){
     if(!g.qty||g.contract.expiry<today||(silent&&now-(attempts[g.s]||0)<interval))return;
@@ -2662,6 +2690,7 @@ function saveOptionMark(form){
   if(!sv(PK,next)){alert("本機無法儲存期權報價。");return}
   S.pr=next;delete S.optionQuoteStatus[g.s];snapHistory();scheduleSync();toast("已更新這口合約的權利金");
 }
+function optionMark(g){return "US$"+Number(g.mark).toLocaleString("en-US",{maximumFractionDigits:4})}
 function optionMoney(v){return (v<0?"−":"")+"US$"+fm(Math.abs(v))}
 function optionPriceSource(g){
   if(!g.quote)return "依你的成交價估算 · "+dtLabel(g.last);
@@ -2672,7 +2701,7 @@ function optionDetail(g){
   var c=g.contract,short=g.qty<0;
   var h='<div class="hdr"><button class="hib" aria-label="返回總覽" onclick="set({v:\'home\',det:null})">‹</button><b>IBKR 期權持倉</b><button class="hib" onclick="toggleHide()">👁</button></div>';
   h+='<div class="scr"><div class="cnt"><div class="section-label">'+c.root+' · '+(c.right==="C"?"Call 買權":"Put 賣權")+'</div><div class="card">';
-  h+=sr("到期日",c.expiry)+sr("履約價","US$"+c.strike)+sr("每股權利金估值",H("US$"+g.mark))+'<p class="opt-note">'+esc(optionPriceSource(g))+'</p>';
+  h+=sr("到期日",c.expiry)+sr("履約價","US$"+c.strike)+sr("每股權利金估值",H(optionMark(g)))+'<p class="opt-note">'+esc(optionPriceSource(g))+'</p>';
   var eligible=!!optionQuoteSymbol(c),expired=c.expiry<easternClock(Date.now()).toISOString().slice(0,10);
   var status=S.optionQuoteStatus[g.s],note;
   if(expired)note="合約已到期，請依 IBKR 紀錄確認結果。";
@@ -2697,7 +2726,7 @@ function optionHoldings(book){
   book.groups.forEach(function(g){
     if(!g.qty)return;
     h+='<button class="card opt-row" onclick="set({v:\'optionDetail\',det:\''+g.s+'\'})"><b>'+esc(symbolLabel(g.s))+'</b>';
-    h+='<div class="opt-note">'+(g.qty<0?"賣方":"買方")+' · '+H(Math.abs(g.qty)+" 口")+' · 每股 '+H("US$"+g.mark)+'</div>';
+    h+='<div class="opt-note">'+(g.qty<0?"賣方":"買方")+' · '+H(Math.abs(g.qty)+" 口")+' · 每股 '+H(optionMark(g))+'</div>';
     h+='<div class="opt-note">'+esc(optionPriceSource(g))+'</div>';
     h+='未實現 '+H(optionMoney(g.unrealized))+'</button>';
   });
@@ -4202,6 +4231,7 @@ function render(passive){try{
   var curSess="",bestAt=0;for(var sk in S.pr){var sv2=S.pr[sk];if(!pf.op.length||!sv2||!sv2.at||sk.startsWith("OPT:")||isAccountKey(sk))continue;if(sv2.at>bestAt){bestAt=sv2.at;curSess=liveSess(sv2)}}
   if(curSess){var scol=curSess==="regular"?"var(--up)":curSess==="pre"?"var(--blue)":curSess==="post"?"var(--purple)":"var(--amber)";
     h+=' · <span style="color:'+scol+';font-weight:700">'+sessName(curSess)+'</span>'}
+  if(!S.pLoading&&!usMarketLive()&&!overnightStart(Date.now())&&pf.op.some(function(x){return x.cur==="USD"&&x.tp!=="crypto"}))h+=' · 美股休市';
   if(!S.syncErr&&cfgOk()&&latStats().slow)h+=' · <span style="color:var(--amber);cursor:pointer" onclick="S.menu=false;set({v:\'health\'})">☁ GAS 變慢 ›</span>';
   if(S.newVer&&S.newVer!==APP_VER)h+=' · <span style="color:var(--blue);cursor:pointer;font-weight:700" onclick="applyUpdate(true)">⬆ 更新到 '+esc(S.newVer)+'</span>';
   if(S.syncErr)h+=' · <span style="color:var(--amber);cursor:pointer" onclick="S.menu=false;set({v:\'health\'})">☁ 未同步：'+(SYNC_SHORT[S.syncErr.kind]||"原因不明")+' ›</span>';

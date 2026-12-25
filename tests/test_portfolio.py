@@ -254,6 +254,51 @@ class PortfolioTests(unittest.TestCase):
         p.wait_for_function("!S.pBusy")
         self.assertEqual(p.evaluate("S.pr.TEST.p"), 302)
 
+    def test_us_market_calendar(self):
+        p = self.page
+        found = p.evaluate("""() => [2026,2027,2028].map(y => {
+            const closed=[],early=[];
+            for(let t=new Date(Date.UTC(y,0,1));t.getUTCFullYear()===y;t=new Date(+t+86400000)){
+              const d=t.toISOString().slice(5,10);
+              if(usHoliday(t)&&t.getUTCDay()%6)closed.push(d);if(usEarlyClose(t))early.push(d);
+            }
+            return [closed.join(' '),early.join(' ')];
+        })""")
+        self.assertEqual(found, [
+            ["01-01 01-19 02-16 04-03 05-25 06-19 07-03 09-07 11-26 12-25", "11-27 12-24"],
+            ["01-01 01-18 02-15 03-26 05-31 06-18 07-05 09-06 11-25 12-24", "11-26"],
+            ["01-17 02-21 04-14 05-29 06-19 07-04 09-04 11-23 12-25", "07-03 11-24"]])
+
+    def test_holiday_keeps_the_last_quote_and_its_day_change(self):
+        p = self.page
+        self.empty_custom_book()
+        p.evaluate("""() => {
+            S.cur='USD';fetchRate=async()=>null;fetchOne=async()=>null;batchQuotes=async()=>({});
+            S.tr=[{id:'pos',symbol:'TEST',type:'stock',action:'buy',qty:100,price:250,date:'2026-11-01',cur:'USD'},
+              {id:'late',symbol:'TEST',type:'stock',action:'buy',qty:10,price:306,date:'2026-12-25',tm:'04:00',cur:'USD'}];
+            S.pr={TEST:{p:307,pc:300,rp:305,sess:'post',src:'bar',at:Date.parse('2026-12-24T16:59:30-05:00'),
+              qt:Date.parse('2026-12-24T16:59:00-05:00')/1000}};S.lastUp=new Date();S.lastFail=null;
+        }""")
+        value = p.locator(".today-card .today-val")
+        status = p.locator(".pst")
+        # After the early close, Christmas Eve night, Christmas Day, the weekend.
+        for clock in ("2026-12-24T18:30:00-05:00", "2026-12-24T20:15:00-05:00", "2026-12-25T03:00:00-05:00",
+                      "2026-12-25T08:00:00-05:00", "2026-12-25T12:00:00-05:00", "2026-12-26T12:00:00-05:00"):
+            p.clock.set_fixed_time(clock)
+            p.evaluate("render()")
+            expect(value).to_have_text("+$710.00")
+            expect(status).to_contain_text("美股休市")
+            expect(status).not_to_contain_text("⚠")
+        # The next session starts on Sunday night and waits for its own quote again.
+        p.clock.set_fixed_time("2026-12-27T20:30:00-05:00")
+        p.evaluate("render()")
+        expect(value).to_have_text("待報價")
+        expect(status).not_to_contain_text("美股休市")
+        # Monday's change starts from the Christmas Eve 13:00 close; the share bought at 15:00 ET came later.
+        p.clock.set_fixed_time("2026-12-28T10:00:00-05:00")
+        p.evaluate("S.pr.TEST={p:310,pc:305,rp:310,sess:'regular',qt:Date.now()/1000,at:Date.now(),src:'meta'};render()")
+        expect(value).to_have_text("+$540.00")
+
     def test_today_sparkline_counts_holdings_outside_the_ledger(self):
         p = self.page
         p.wait_for_function("S.synced && !S.syncing && !S.pBusy && !S._syT")
