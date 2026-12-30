@@ -118,6 +118,98 @@ class PortfolioTests(unittest.TestCase):
         expect(card).to_contain_text("需要至少 2 天數據")
         expect(card.locator(".perf-header")).to_have_count(0)
 
+    def test_dividends_add_to_cash_without_touching_trading_pnl(self):
+        p = self.page
+        p.wait_for_function("S.synced && !S.syncing && !S.pBusy && !S._syT")
+        self.set_wallet(1000)
+        p.evaluate("S.cur='USD';render()")
+        before = p.evaluate("(()=>{snapHistory(true);const s=buildChartSeries(ld(HK,[]));return s[s.length-1].pnl})()")
+        card = p.get_by_role("region", name="股息")
+
+        def add(symbol, amount, date=None, in_cash=False, cur=None):
+            card.get_by_role("button", name="登記股息").click()
+            p.get_by_label("代號").fill(symbol)
+            p.get_by_label("稅後實收金額").fill(str(amount))
+            if cur:
+                p.get_by_label("幣別").select_option(cur)
+            if date:
+                p.get_by_label("入帳日期").fill(date)
+            if in_cash:
+                p.locator("#dv_incash").check()
+            p.get_by_role("button", name="儲存", exact=True).click()
+
+        cash = "accountCash(calc().accounts,'IBKR','USD')"
+        add("DEMO", 12.5)
+        self.assertEqual(p.evaluate(cash), 1012.5)
+        add("DEMO", 7, in_cash=True)
+        self.assertEqual(p.evaluate(cash), 1012.5)
+        # The balance typed today already holds a payment from an earlier day.
+        add("VOO", 30, date="2026-11-01")
+        self.assertEqual(p.evaluate(cash), 1012.5)
+        expect(card).to_contain_text("$49.50")
+        after = p.evaluate("(()=>{const s=buildChartSeries(ld(HK,[]));return s[s.length-1].pnl})()")
+        self.assertAlmostEqual(before, after)
+
+        # Edit, then delete; the deletion is a tombstone that syncs.
+        card.locator("[data-key]").filter(has_text="$12.50").click()
+        expect(p.get_by_label("稅後實收金額")).to_have_value("12.5")
+        p.get_by_label("稅後實收金額").fill("20")
+        p.get_by_role("button", name="儲存", exact=True).click()
+        self.assertEqual(p.evaluate(cash), 1020)
+        p.once("dialog", lambda d: d.accept())
+        card.locator("[data-key]").filter(has_text="$20.00").click()
+        p.get_by_role("button", name="刪除這筆股息").click()
+        self.assertEqual(p.evaluate(cash), 1000)
+        self.assertEqual(p.evaluate("Object.values(S.pr).filter(e=>e&&e.voided).length"), 1)
+        expect(card).to_contain_text("$37.00")
+        self.assertTrue(card.evaluate("el => el.scrollWidth <= el.clientWidth"))
+        for bad in ["amount:0", "amount:-1", "symbol:'<b>'", "cur:'EUR'", "date:'2026-02-31'"]:
+            self.assertFalse(p.evaluate("""() => validAccountEntry({kind:'dividend',broker:'IBKR',cur:'USD',symbol:'A',
+                amount:1,date:'2026-11-01',tm:'00:00',at:1,%s},'@account:x')""" % bad), bad)
+
+    def test_benchmark_is_time_weighted_and_counts_dividends(self):
+        p = self.page
+        p.wait_for_function("S.synced && !S.syncing && !S.pBusy && !S._syT")
+        # 1000 -> 1100, then 1000 added, then 2100 -> 2310: +21% however much was added.
+        p.evaluate("""() => {
+            const row=(d,cash,pnl)=>({d,u:1000+pnl,ci_u:1000,cash_u:cash,r:32,pnlBasis:'trades'});
+            sv(HK,[row('2026-11-02',0,0),row('2026-11-03',0,100),row('2026-11-04',1000,100),row('2026-11-05',1000,310)]);
+            S.pr={};S.cur='USD';S.chartRange='ALL';S.chartView='pnl';render();
+        }""")
+        rows = [["2026-10-30", 100], ["2026-11-02", 150], ["2026-11-04", 110], ["2026-11-05", 999]]
+        asked = []
+
+        def bench(route):
+            asked.append(parse_qs(urlsplit(route.request.url).query))
+            route.fulfill(json=dict(ok=True, rows=rows) if len(asked) > 1 else dict(ok=False))
+        self.ctx.route("**/gas?action=bench*", bench)
+        box = p.get_by_role("region", name="對照大盤")
+        self.assertEqual(asked, [])
+        box.get_by_role("button", name="VOO").click()
+        expect(box).to_contain_text("需要 Apps Script v14.2")
+        box.get_by_role("button", name="重試").click()
+        expect(box).to_contain_text("+21.00%")
+        expect(box).to_contain_text("+10.00%")
+        expect(box).to_contain_text("+11.00 pp")
+        self.assertEqual(asked[-1]["from"], ["2026-11-02"])
+        self.assertTrue(box.evaluate("el => el.scrollWidth <= el.clientWidth"))
+        p.evaluate("""S.pr={'@account:d':{kind:'dividend',broker:'IBKR',cur:'USD',symbol:'A',amount:50,
+            date:'2026-11-03',tm:'00:00',at:1}};render()""")
+        expect(box).to_contain_text("+26.50%")
+        p.evaluate("var h=ld(HK,[]);h[0].u=0;h[0].ci_u=0;sv(HK,h);render()")
+        expect(box).to_contain_text("無法比較")
+        box.get_by_role("button", name="VOO").click()
+        expect(box).not_to_contain_text("無法比較")
+
+    def test_history_keeps_the_first_row_after_a_year(self):
+        p = self.page
+        p.wait_for_function("S.synced && !S.syncing && !S.pBusy && !S._syT")
+        first, count = p.evaluate("""() => {
+            const out=[];for(let i=500;i>0;i--)out.push({d:dayShift(localDate(),-i),u:1000+i,ci_u:1000,r:32,pnlBasis:'trades'});
+            sv(HK,out);snapHistory(true);const h=ld(HK,[]);return [h[0].d===out[0].d,h.length];
+        }""")
+        self.assertEqual((first, count), (True, 501))
+
     def test_estimated_return_uses_combined_net_equity_on_same_date(self):
         p = self.page
         p.wait_for_function("S.synced && !S.syncing && !S.pBusy && !S._syT")

@@ -48,7 +48,7 @@ function post(trades, del = {}, prices = {}) {
 }
 function read() { return server.doGet({ parameter: { action: "read" } }); }
 const buy = { id: "original", symbol: "TEST", action: "buy", qty: 1, price: 10, date: "2026-01-01" };
-assert.equal(server.doGet({ parameter: { action: "ping" } }).version, "v14.1");
+assert.equal(server.doGet({ parameter: { action: "ping" } }).version, "v14.2");
 assert.equal(post([buy]).ok, true);
 const other = { ...buy, id: "other", price: 12 };
 assert.equal(post([other]).n, 2);
@@ -238,4 +238,28 @@ assert.equal(prices.TEST.p,20);
 delete quote.overnightMarketTime;
 server.addNightPrices(["TEST"],prices);
 assert.equal(prices.TEST.p,20);
-console.log("GAS v14.1 OK — sync, history rules, Taiwan dates, OTC quotes, restore, wallet, Cathay holdings, option quotes and overnight prices");
+// v14.2: long histories keep the first row and both ends of every older month.
+const dates=(a,b)=>Array.from(server.mergeCore(a,b).hist,h=>h.d);
+const days=[];
+for(let t=Date.UTC(2026,1,10);days.length<1100;t+=864e5)days.push({d:new Date(t).toISOString().slice(0,10),u:1,ci_u:1,pnlBasis:"trades"});
+const kept=dates({hist:days},{});
+assert.equal(kept[0],"2026-02-10");
+for(const d of ["2026-02-28","2026-03-01","2026-12-31","2027-01-01"])assert.ok(kept.includes(d),d);
+assert.ok(!kept.includes("2026-02-20"));
+assert.deepEqual(kept.slice(-730),days.slice(-730).map(h=>h.d));
+assert.deepEqual(dates({hist:days},{hist:kept.map(d=>({d}))}),kept);
+assert.deepEqual(dates({hist:kept.map(d=>({d}))},{}),kept);
+// v14.2: benchmark closes use the adjusted series, skip gaps, and accept only listed funds.
+let asked="";
+const bar=d=>Date.parse(d+"T14:30:00Z")/1000;
+server.UrlFetchApp={fetch:url=>{asked=url;return {getResponseCode:()=>200,getContentText:()=>JSON.stringify({chart:{result:[{
+  meta:{gmtoffset:-18000},timestamp:["2026-02-09","2026-02-10","2026-02-11"].map(bar),
+  indicators:{quote:[{close:[101,102,103]}],adjclose:[{adjclose:[100,null,102.123456]}]}}]}})}}};
+const bench=server.doGet({parameter:{action:"bench",sym:"VOO",from:"2026-02-10"}});
+assert.deepEqual(JSON.parse(JSON.stringify(bench.rows)),[["2026-02-09",100],["2026-02-11",102.1235]]);
+assert.ok(asked.includes("/chart/VOO?"));
+asked="";
+assert.equal(server.doGet({parameter:{action:"bench",sym:"../x",from:"2026-02-10"}}).ok,false);
+assert.equal(server.doGet({parameter:{action:"bench",sym:"VOO",from:"x"}}).ok,false);
+assert.equal(asked,"");
+console.log("GAS v14.2 OK — sync, history rules, Taiwan dates, OTC quotes, restore, wallet, Cathay holdings, option quotes and overnight prices");

@@ -1,5 +1,5 @@
 var SHEET_NAME = 'Data';
-var GAS_VERSION = 'v14.1';
+var GAS_VERSION = 'v14.2';
 
 function doGet(e) {
   var action = (e.parameter.action || '').toString();
@@ -10,6 +10,7 @@ function doGet(e) {
   if (action === 'quotes') return getQuotes(e.parameter.syms, e.parameter.mkt, e.parameter.night === '1');
   if (action === 'diag') return getDiag(e.parameter.sym, e.parameter.mkt);
   if (action === 'probe') return getProbe(e.parameter.sym);
+  if (action === 'bench') return getBench(e.parameter.sym, e.parameter.from);
   return jsonOut({ok:false});
 }
 
@@ -210,6 +211,31 @@ function getYtd(sym, mkt, year) {
   }
 
   return jsonOut({ok:false, price:0, tried:tried});
+}
+
+/* v14.2: daily closes of one index fund, dividends included (adjusted close), for the
+   performance card. Only the funds the app offers are accepted. */
+function getBench(sym, from) {
+  var allowed = {'VOO':1, 'QQQ':1, '0050.TW':1};
+  if (!allowed[sym]) return jsonOut({ok:false, e:'unknown benchmark'});
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(from)) || isNaN(Date.parse(from))) return jsonOut({ok:false, e:'bad date'});
+  try {
+    var p1 = Math.floor(Date.parse(from) / 1000) - 15 * 86400, p2 = Math.floor(Date.now() / 1000) + 86400;
+    var r = UrlFetchApp.fetch('https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(sym)
+      + '?period1=' + p1 + '&period2=' + p2 + '&interval=1d&events=div%2Csplit', {
+      muteHttpExceptions: true,
+      headers: {'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'}
+    });
+    if (r.getResponseCode() !== 200) return jsonOut({ok:false, e:'http ' + r.getResponseCode()});
+    var x = JSON.parse(r.getContentText()).chart.result[0], ind = x.indicators;
+    var closes = ind.adjclose && ind.adjclose[0] && ind.adjclose[0].adjclose;
+    var off = (x.meta && x.meta.gmtoffset) || 0, rows = [];
+    if (!closes) return jsonOut({ok:false, e:'no adjusted close'});
+    for (var i = 0; i < x.timestamp.length; i++) {
+      if (closes[i] > 0) rows.push([new Date((x.timestamp[i] + off) * 1000).toISOString().slice(0, 10), Math.round(closes[i] * 10000) / 10000]);
+    }
+    return jsonOut({ok:rows.length > 0, sym:sym, rows:rows});
+  } catch (err) { return jsonOut({ok:false, e:err.message}); }
 }
 
 /* Batch live quotes incl. pre-market / post-market, via Yahoo chart API.
@@ -460,6 +486,10 @@ function mergeCore(a,b){
      outranks a daily-change estimate ("daily"), which outranks an older or incomplete row. */
   for(i=0;i<hb.length;i++){e=hb[i];if(e&&e.d){var kept=hm[e.d];if(!kept)hk.push(e.d);
     if(kept&&e.pnlBasis!=="trades"&&(kept.pnlBasis==="trades"||(kept.pnlBasis==="daily"&&e.pnlBasis!=="daily")))continue;hm[e.d]=e}}
-  hk.sort();if(hk.length>400)hk=hk.slice(hk.length-400);
+  hk.sort();
+  /* Two years of daily rows, then the first and last row of each older month. Those hold every
+     Jan 1 / Dec 31 row, and the very first row always stays, so annual results keep their baseline. */
+  if(hk.length>730){var cut=hk.length-730;hk=hk.filter(function(d,n){
+    return n>=cut||n===0||hk[n-1].slice(0,7)!==d.slice(0,7)||hk[n+1].slice(0,7)!==d.slice(0,7)})}
   var hist=[];for(i=0;i<hk.length;i++)hist.push(hm[hk[i]]);
   return{tr:tr,del:del,pr:pr,hist:hist}}
