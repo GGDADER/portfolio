@@ -207,13 +207,15 @@ class PortfolioTests(unittest.TestCase):
         expect(p.locator(".sk-hero")).to_have_count(0)
         net, today = (p.locator(s).inner_text() for s in (".port-val", ".today-val"))
         classic = p.locator("#app").inner_html()
-        for name in ("夜航", "帳本", "色塊"):
+        for name, tab in (("夜航", "rgb(255, 224, 138)"), ("帳本", "rgb(142, 168, 255)"), ("色塊", "rgb(246, 242, 253)")):
             self.menu("外觀")
             p.get_by_role("button", name=name, exact=True).click()
             p.get_by_role("button", name="完成", exact=True).click()
             self.assertEqual(p.locator(".port-val").inner_text(), net)
             self.assertEqual(p.locator(".today-val").inner_text().replace("−", "-"), today.replace("−", "-"))
-            self.assertEqual(p.evaluate("['body','#app','.hdr'].map(s=>getComputedStyle(document.querySelector(s)).backgroundColor)"), ["rgb(0, 0, 0)"] * 3)
+            expect(p.locator(".nb.on")).to_have_css("color", tab)
+            for area in ("body", "#app"):
+                expect(p.locator(area)).to_have_css("background-color", "rgb(0, 0, 0)")
             for piece in (".perf-card", ".funding-strip", ".hold", ".cost-note"):
                 expect(p.locator(piece).first).to_be_visible()
             for cur in ("TWD", "USD"):
