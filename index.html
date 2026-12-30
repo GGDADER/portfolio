@@ -11,7 +11,7 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>◆</text></svg>">
 <style>
 *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{font-family:-apple-system,'SF Pro Display','Noto Sans TC',system-ui,sans-serif;background:#000;color:#e6e6e6;height:100%;overflow:hidden;-webkit-font-smoothing:antialiased}
+html,body{font-family:-apple-system,'SF Pro Display','Noto Sans TC',system-ui,sans-serif;background:var(--bg);color:var(--body);height:100%;overflow:hidden;-webkit-font-smoothing:antialiased}
 :root{
   --bg:#000;--surface:#0a0a0a;--surface2:#141414;--surface3:#1a1a1a;
   --border:#1f1f1f;--border2:#2a2a2a;
@@ -20,17 +20,18 @@ html,body{font-family:-apple-system,'SF Pro Display','Noto Sans TC',system-ui,sa
   --down:#FF5252;--down-soft:rgba(255,82,82,.12);--down-soft2:rgba(255,82,82,.18);
   --blue:#5b9cf5;--blue-soft:rgba(91,156,245,.15);
   --purple:#a48bf5;--purple-soft:rgba(164,139,245,.15);
+  --body:#e6e6e6;--accent:var(--up);--on-accent:#000;--on-up:#000;--on-down:#fff;--hdr:rgba(0,0,0,.95);--grid:#1a1a1a;--axis:#555;--scheme:dark;
   --amber:#fbbf24;--amber-soft:rgba(251,191,36,.15);
 }
-#app{max-width:480px;margin:0 auto;height:100%;display:flex;flex-direction:column;position:relative;background:#000}
-.hdr{padding:12px 18px;background:rgba(0,0,0,.95);flex-shrink:0;display:flex;justify-content:space-between;align-items:center;z-index:20;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+#app{max-width:480px;margin:0 auto;height:100%;display:flex;flex-direction:column;position:relative;background:var(--bg)}
+.hdr{padding:12px 18px;background:var(--hdr);flex-shrink:0;display:flex;justify-content:space-between;align-items:center;z-index:20;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
 .scr{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding-bottom:100px}
 .cnt{padding:8px 16px}
-.nav{position:absolute;bottom:0;left:0;right:0;width:100%;display:flex;justify-content:center;align-items:flex-end;gap:14px;padding:10px 16px 14px;background:linear-gradient(to top,#000 60%,transparent);z-index:20}
+.nav{position:absolute;bottom:0;left:0;right:0;width:100%;display:flex;justify-content:center;align-items:flex-end;gap:14px;padding:10px 16px 14px;background:linear-gradient(to top,var(--bg) 60%,transparent);z-index:20}
 @supports(padding:env(safe-area-inset-bottom)){.nav{padding-bottom:calc(14px + env(safe-area-inset-bottom))}.hdr{padding-top:calc(12px + env(safe-area-inset-top))}}
 .nb{background:0;border:0;color:var(--muted);cursor:pointer;display:flex;flex-direction:column;align-items:center;font-size:11px;padding:6px 10px;font-family:inherit;gap:2px}
-.nb.on{color:var(--up)}
-.fab{width:54px;height:54px;border-radius:50%;background:var(--up);border:0;color:#000;font-size:30px;font-weight:300;cursor:pointer;display:flex;align-items:center;justify-content:center;margin-bottom:4px;box-shadow:0 8px 24px var(--up-glow),0 0 0 4px rgba(0,255,136,.08)}
+.nb.on{color:var(--accent)}
+.fab{width:54px;height:54px;border-radius:50%;background:var(--accent);border:0;color:var(--on-accent);font-size:30px;font-weight:300;cursor:pointer;display:flex;align-items:center;justify-content:center;margin-bottom:4px;box-shadow:0 8px 24px var(--up-glow),0 0 0 4px rgba(0,255,136,.08)}
 .fab:active{transform:scale(.93)}
 .hib{background:transparent;border:0;color:var(--text);width:36px;height:36px;border-radius:18px;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:15px;font-family:inherit;transition:background .15s}
 .hib:active{background:var(--surface2)}
@@ -39,12 +40,12 @@ html,body{font-family:-apple-system,'SF Pro Display','Noto Sans TC',system-ui,sa
 .brand-name{font-weight:700;font-size:17px;letter-spacing:-0.3px}
 
 .inp{width:100%;background:var(--surface2);border:1px solid var(--border);border-radius:12px;padding:12px 14px;color:var(--text);font-size:15px;outline:0;font-family:inherit;box-sizing:border-box}
-.inp:focus{border-color:var(--up)}
-.bp{flex:1;padding:13px;border-radius:14px;border:0;background:var(--up);color:#000;font-size:15px;font-weight:700;cursor:pointer;font-family:inherit;letter-spacing:-0.2px}
+.inp:focus{border-color:var(--accent)}
+.bp{flex:1;padding:13px;border-radius:14px;border:0;background:var(--accent);color:var(--on-accent);font-size:15px;font-weight:700;cursor:pointer;font-family:inherit;letter-spacing:-0.2px}
 .bp:active{transform:scale(.98)}
 .bp:disabled{opacity:.3}
 .bs{flex:1;padding:13px;border-radius:14px;border:1px solid var(--border2);background:0;color:var(--muted);font-size:15px;cursor:pointer;font-family:inherit}
-.bd{padding:12px;border-radius:14px;border:0;background:var(--down);color:#fff;font-size:14px;font-weight:600;cursor:pointer;font-family:inherit;width:100%}
+.bd{padding:12px;border-radius:14px;border:0;background:var(--down);color:var(--on-down);font-size:14px;font-weight:600;cursor:pointer;font-family:inherit;width:100%}
 .tg{flex:1;padding:11px;border-radius:12px;border:1px solid var(--border2);background:0;color:var(--muted);font-weight:600;cursor:pointer;font-family:inherit;transition:all .15s;font-size:14px}
 .tg.on{background:var(--up-soft);color:var(--up);border-color:var(--up)}
 .tg.sell{background:var(--down-soft);color:var(--down);border-color:var(--down)}
@@ -76,7 +77,7 @@ html,body{font-family:-apple-system,'SF Pro Display','Noto Sans TC',system-ui,sa
 .today-card.down{background:linear-gradient(180deg,#1a0606 0%,var(--surface) 100%);border-color:rgba(255,82,82,.15)}
 .today-label{font-size:10px;color:var(--up-deep);font-weight:700;letter-spacing:2px;margin-bottom:6px}
 .today-card.down .today-label{color:var(--down)}
-.today-val{font-size:32px;font-weight:700;letter-spacing:-0.8px;color:#fff;margin-bottom:8px}
+.today-val{font-size:32px;font-weight:700;letter-spacing:-0.8px;color:var(--text);margin-bottom:8px}
 .today-pct{display:inline-flex;align-items:center;gap:4px;padding:4px 10px;border-radius:10px;font-size:12px;font-weight:700;background:var(--up-soft2);color:var(--up)}
 .today-card.down .today-pct{background:var(--down-soft2);color:var(--down)}
 .today-spark{position:absolute;right:14px;top:18px;width:96px;height:42px;opacity:.85}
@@ -94,7 +95,7 @@ html,body{font-family:-apple-system,'SF Pro Display','Noto Sans TC',system-ui,sa
 .port-main{flex:1.2}
 .port-aux{flex:1;border-left:0.5px solid var(--border);padding-left:16px;display:flex;flex-direction:column;justify-content:space-between;gap:8px}
 .port-label{font-size:10px;color:var(--muted);font-weight:700;letter-spacing:1px;text-transform:uppercase;margin-bottom:4px}
-.port-val{font-size:26px;font-weight:700;letter-spacing:-0.6px;color:#fff;line-height:1.1}
+.port-val{font-size:26px;font-weight:700;letter-spacing:-0.6px;color:var(--text);line-height:1.1}
 .port-sub{font-size:11px;font-weight:600;margin-top:4px}
 .port-mini{display:flex;justify-content:space-between;align-items:baseline}
 .port-mini-l{font-size:10px;color:var(--muted);font-weight:600}
@@ -104,7 +105,7 @@ html,body{font-family:-apple-system,'SF Pro Display','Noto Sans TC',system-ui,sa
 .perf-card{background:var(--surface);border-radius:20px;padding:16px 18px;margin-bottom:10px}
 .perf-tabs{display:flex;gap:6px;margin-bottom:14px;background:var(--surface2);padding:3px;border-radius:11px}
 .perf-tab{flex:1;padding:7px 8px;border-radius:9px;border:0;background:0;color:var(--muted);font-size:12px;font-weight:600;cursor:pointer;font-family:inherit;transition:all .15s}
-.perf-tab.on{background:var(--up);color:#000;font-weight:700}
+.perf-tab.on{background:var(--accent);color:var(--on-accent);font-weight:700}
 .perf-header{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:6px}
 .perf-chg-label{font-size:10px;color:var(--muted);font-weight:600;letter-spacing:0.5px;text-transform:uppercase}
 .perf-chg-val{font-size:22px;font-weight:700;letter-spacing:-0.5px;line-height:1.1}
@@ -193,8 +194,8 @@ html,body{font-family:-apple-system,'SF Pro Display','Noto Sans TC',system-ui,sa
 .trade-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0;align-items:end}
 .trade-grid>label,.opt-label{display:block;min-width:0;color:var(--muted);font-size:12px;font-weight:600}
 .trade-grid .inp,.opt-label .inp{display:block;min-width:0;max-width:100%;margin-top:6px;font-size:16px}
-.trade-grid .inp{width:100%;height:46px;color-scheme:dark}
-.trade-grid input[type=date],.trade-grid input[type=time]{-webkit-appearance:none;appearance:none;min-inline-size:0;padding:0 10px;color-scheme:dark;text-align:start}
+.trade-grid .inp{width:100%;height:46px;color-scheme:var(--scheme)}
+.trade-grid input[type=date],.trade-grid input[type=time]{-webkit-appearance:none;appearance:none;min-inline-size:0;padding:0 10px;color-scheme:var(--scheme);text-align:start}
 .trade-grid input::-webkit-date-and-time-value{min-width:0;margin:0;text-align:start}
 @media(max-width:359px){.trade-grid{grid-template-columns:minmax(0,1fr)}}
 .trade-note-field{margin:14px 0}
@@ -254,7 +255,7 @@ html,body{font-family:-apple-system,'SF Pro Display','Noto Sans TC',system-ui,sa
 .alloc-row b{overflow-wrap:anywhere}
 .trade-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:10px}
 .trade-filters select.inp{min-width:0;padding:9px 10px;font-size:13px}
-#optionForm select.inp,.trade-filters select.inp,.asset-form select.inp{-webkit-appearance:none;appearance:none;color-scheme:dark;color:var(--text);background-color:var(--surface2);padding-right:32px;
+#optionForm select.inp,.trade-filters select.inp,.asset-form select.inp{-webkit-appearance:none;appearance:none;color-scheme:var(--scheme);color:var(--text);background-color:var(--surface2);padding-right:32px;
   background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);
   background-position:right 16px center,right 10px center;background-size:6px 6px;background-repeat:no-repeat}
 .opt-note{font-size:12px;line-height:1.65;color:var(--muted);margin:8px 0}
@@ -273,6 +274,114 @@ html,body{font-family:-apple-system,'SF Pro Display','Noto Sans TC',system-ui,sa
 .chart-tip .tv{font-weight:700;font-size:13px}
 .chart-tip .ts{font-size:10px;color:var(--muted);margin-top:2px}
 @keyframes fadeout{to{opacity:0}}
+
+/* === Skins (v10.26) ===
+   The original look is the default and has no data-skin rules. A skin only changes tokens, a few
+   shapes, and the top of the overview (skinHome); every figure comes from the same calculation. */
+[data-skin]{--r:22px}
+[data-skin] body{font-variant-numeric:tabular-nums}
+[data-skin] .brand-dot,[data-skin] .nb span{display:none}
+[data-skin] .nb{font-size:15px;min-height:48px;justify-content:center;padding:6px 14px}
+[data-skin] .hib svg{width:21px;height:21px;display:block}
+[data-skin] .hib{width:44px;height:44px}
+[data-skin] .dd-icon{filter:grayscale(1)}
+[data-skin] .fab{box-shadow:none}
+[data-skin] .section-label{font-size:17px;letter-spacing:0;text-transform:none;color:var(--text);margin:24px 4px 10px}
+[data-skin] .perf-chg-label,[data-skin] .port-label,[data-skin] .today-label{letter-spacing:0;text-transform:none;font-size:13px}
+[data-skin] .opt-note,[data-skin] .cost-note,[data-skin] .year-cap,[data-skin] .year-row small{font-size:12.5px}
+[data-skin] .hold-sym{font-size:17px}[data-skin] .hold-meta,[data-skin] .hold-pnlp,[data-skin] .hold-today,[data-skin] .hold-ytd{font-size:12.5px}
+[data-skin] .hold-pnl{font-size:17px}[data-skin] .rp{font-size:13px;min-height:40px}[data-skin] .pst{font-size:12px}
+[data-skin] .rp.on{background:var(--accent);color:var(--on-accent)}
+[data-skin] #chartSvg text{font-size:11.5px}
+[data-skin] .perf-tab{font-size:14px;min-height:40px}
+[data-skin] .sk-hero :is(.today-val,.port-val){color:inherit;margin:0}
+[data-skin] .sk-hero :is(.today-val,.port-val):not(.sk-big){font-size:inherit;letter-spacing:inherit;line-height:inherit}
+[data-skin] .bench-row{margin-top:8px}
+.sk-btn{border:0;background:0;color:inherit;font:inherit;text-align:left;cursor:pointer;min-width:0}
+.sk-row{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.sk-big{font-weight:700;letter-spacing:-.035em;line-height:1.08;white-space:nowrap}
+.sk-tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0}
+.sk-tiles>div{background:var(--surface);border-radius:var(--r);padding:15px 16px;min-width:0}
+.sk-tiles small{display:block;font-size:13px;color:var(--muted)}
+.sk-tiles b{display:block;font-size:20px;letter-spacing:-.02em;margin-top:3px;overflow-wrap:anywhere}
+.sk-move summary{cursor:pointer;list-style:none;gap:8px;min-height:44px;display:flex;align-items:center;font-size:14px}
+.sk-move summary::-webkit-details-marker{display:none}.sk-move summary::after{content:'';width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)}.sk-move[open] summary::after{transform:translateY(2px) rotate(225deg)}
+.bench-svg{display:block;width:100%;height:auto;margin:6px 0 2px}
+.bench-row{display:flex;flex-wrap:wrap;gap:4px}
+.bench-row .rp{flex:none;min-width:52px;padding:6px 10px}
+.bench-form{display:flex;gap:8px;margin:8px 0}.bench-form .inp{font-size:16px}.bench-form .bp{flex:none;padding:10px 18px}
+.skin-pick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
+.skin-pick button{border:2px solid var(--border2);border-radius:16px;background:0;color:var(--text);font:inherit;font-size:15px;font-weight:700;padding:8px 8px 10px;cursor:pointer}
+.skin-pick button[aria-pressed=true]{border-color:var(--accent)}
+.skin-pick svg{display:block;width:100%;border-radius:9px;margin-bottom:8px}
+
+/* 夜航 */
+[data-skin=night]{--body:var(--text);--bg:#0b1030;--surface:#161c47;--surface2:#212963;--surface3:#2c3578;--border:#2a326f;--border2:#46509c;--text:#f4f5ff;--muted:#b0b7e4;--dim:#9aa2d6;--faint:#3a438a;
+  --up:#6ee7c2;--up-deep:#6ee7c2;--up-soft:rgba(110,231,194,.15);--up-soft2:rgba(110,231,194,.2);--up-glow:transparent;--down:#ffa196;--down-soft:rgba(255,161,150,.15);--down-soft2:rgba(255,161,150,.2);
+  --blue:#a9c1ff;--purple:#cbb8ff;--amber:#ffe08a;--accent:#ffe08a;--on-accent:#17193c;--on-up:#06251c;--on-down:#3a0d08;--hdr:#2b2d8c;--grid:#2a326f;--axis:#9aa2d6}
+[data-skin=night] body{font-family:Manrope,'Noto Sans TC','PingFang TC',system-ui,sans-serif}
+[data-skin=night] .hdr,[data-skin=night] .pst{border-color:transparent}[data-skin=night] .pst{background:#2b2d8c;color:#c9cdf5}
+[data-skin=night] .cnt{padding-top:0}
+[data-skin=night] .sk-hero{background:#2b2d8c;margin:0 -16px;padding:6px 20px 74px}
+[data-skin=night] .sk-hero .sk-move{color:#dcdffa}
+[data-skin=night] .perf-card{margin-top:-60px;border-radius:26px;position:relative}
+[data-skin=night] .card,[data-skin=night] .hold{border-radius:22px}
+[data-skin=night] .nav{left:14px;right:14px;width:auto;bottom:calc(12px + env(safe-area-inset-bottom,0px));padding:6px;border-radius:36px;background:#2b2d8c;align-items:center;gap:6px}
+[data-skin=night] .nb{flex:1;color:#cdd1f7}[data-skin=night] .nb.on{color:var(--accent);font-weight:800}
+[data-skin=night] .fab{margin:0;order:9}
+.sk-alloc{display:flex;gap:3px;height:14px;margin:4px 0 10px}.sk-alloc i{border-radius:4px;min-width:3px}
+.sk-key{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--muted)}.sk-key i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:5px}
+
+/* 白紙帳本 */
+[data-skin=paper]{--body:var(--text);--bg:#fff;--surface:#fff;--surface2:#f1f3f6;--surface3:#e6e9ee;--border:#dfe2e7;--border2:#aeb5c0;--text:#101216;--muted:#565c67;--dim:#666c77;--faint:#c5cad2;
+  --up:#0f7350;--up-deep:#0f7350;--up-soft:#e2f2eb;--up-soft2:#d3ebe0;--up-glow:transparent;--down:#c22f27;--down-soft:#fbe6e4;--down-soft2:#f7d6d3;--blue:#1c3fd1;--blue-soft:#e5eafd;--purple:#5b3fc4;--purple-soft:#ece7fb;--amber:#855600;--amber-soft:#fbefd6;
+  --accent:#1c3fd1;--on-accent:#fff;--on-up:#fff;--on-down:#fff;--hdr:#fff;--grid:#dfe2e7;--axis:#666c77;--scheme:light;--r:0px}
+[data-skin=paper] body{font-family:Archivo,'Noto Sans TC','PingFang TC',system-ui,sans-serif}
+[data-skin=paper] .sk-hero{background:var(--accent);color:#fff;margin:4px -16px 0;padding:18px 20px 20px}
+[data-skin=paper] .sk-hero.loss{background:var(--down)}
+[data-skin=paper] .sk-hero .sk-big{font-weight:500;letter-spacing:-.045em}
+[data-skin=paper] .card,[data-skin=paper] .perf-card{border-radius:0;padding:16px 0;margin:0;border-bottom:1px solid var(--border)}
+[data-skin=paper] .modal .card{padding:18px!important;border:0}
+[data-skin=paper] .section-label,.sk-h{font-weight:800}
+[data-skin=paper] .cnt>.section-label,[data-skin=paper] .hold-heading,.sk-h{border-bottom:2px solid var(--text);padding-bottom:8px;margin:26px 0 0}
+.sk-h{font-size:17px}
+[data-skin=paper] .hold-heading .section-label{margin:0}
+[data-skin=paper] .hold{border-radius:0;padding:14px 0;margin:0;border-bottom:1px solid var(--border)}
+[data-skin=paper] .hold-row2{border-top:0;padding-top:0;margin-top:8px}
+[data-skin=paper] .hold-logo{display:none}
+[data-skin=paper] :is(.inp,.bp,.bs,.bd,.tg,.fchip,.schip,.perf-tabs,.perf-tab,.rp,.badge,.lot-choice,.lot-averages,.strategy-pair>div,.rotation-pick,.hold-ytd-cmp){border-radius:0}
+[data-skin=paper] .range-row{border:1px solid var(--text)}
+[data-skin=paper] .nav{padding:0 0 env(safe-area-inset-bottom,0px);gap:0;background:#fff;border-top:2px solid var(--text);align-items:stretch}
+[data-skin=paper] .nb{flex:1;color:var(--text);min-height:60px;font-size:16px}[data-skin=paper] .nb.on{color:var(--accent);font-weight:900}
+[data-skin=paper] .fab{order:9;border-radius:0;width:88px;height:auto;margin:0}
+.sk-mv{display:grid;grid-template-columns:62px minmax(0,1fr) 74px 66px;gap:8px;align-items:center;width:100%;min-height:52px;border-bottom:1px solid var(--border);font-size:16px}
+.sk-hero .sk-mv{border-color:#4a4dae}.sk-hero .sk-mv>span:last-child{color:inherit}
+.sk-mv>span:last-child,.sk-mv>b:nth-child(3){text-align:right}.sk-mv>span:last-child{font-size:14px;color:var(--muted)}
+.sk-bar{position:relative;height:18px}.sk-bar i{position:absolute;top:0;height:18px}.sk-bar u{position:absolute;top:-9px;width:1px;height:36px;background:var(--border2)}
+.sk-line{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:44px;border-bottom:1px solid var(--border);font-size:16px}.sk-line span{color:var(--muted)}
+
+/* 色塊 */
+[data-skin=blocks]{--body:var(--text);--bg:#ebe4f7;--surface:#fff;--surface2:#f3eefb;--surface3:#e2d8f3;--border:#e2d8f3;--border2:#b9a6dc;--text:#21182f;--muted:#54466b;--dim:#65567d;--faint:#cfc2e6;
+  --up:#0b6b40;--up-deep:#0b6b40;--up-soft:#d5f3e2;--up-soft2:#c3ecd5;--up-glow:transparent;--down:#b3261e;--down-soft:#fde1dc;--down-soft2:#fbd0c9;--blue:#4b2a8c;--blue-soft:#e6dcf8;--purple:#5b2fb0;--purple-soft:#e6dcf8;--amber:#7a5000;--amber-soft:#ffedc2;
+  --accent:#ff7a4d;--on-accent:#21182f;--on-up:#fff;--on-down:#fff;--hdr:#ebe4f7;--grid:#e2d8f3;--axis:#65567d;--scheme:light;--r:22px}
+[data-skin=blocks] body{font-family:'Familjen Grotesk','Noto Sans TC','PingFang TC',system-ui,sans-serif}
+[data-skin=blocks] .cnt{padding:4px 12px}
+[data-skin=blocks] .sk-hero{padding:4px 8px 14px}
+.sk-pills{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;font-weight:600}.sk-pills span{border-radius:18px;padding:6px 14px;background:var(--surface)}.sk-pills span:first-child{background:var(--text);color:#fff}
+.sk-tree{position:relative;width:100%;margin-bottom:6px}
+.sk-tile{position:absolute;padding:2.5px;box-sizing:border-box;border:0;background:0;color:#21182f;font:inherit;cursor:pointer;text-align:left}
+.sk-tile>span{display:flex;flex-direction:column;justify-content:space-between;height:100%;border-radius:24px;padding:14px;overflow:hidden}
+.sk-tile b{display:block;line-height:1.05;white-space:nowrap}.sk-tile small{font-size:13px}
+.sk-tile.s>span{padding:8px 10px;border-radius:16px;justify-content:center}
+[data-skin=blocks] .perf-card{--surface:#21182f;--surface2:#392c4f;--surface3:#4b3b66;--border:#4b3b66;--border2:#6d5a90;--text:#fff;--muted:#cfc4e4;--dim:#b3a5cf;--up:#8ff0bd;--up-soft:#1f4a3b;--down:#ffa196;--down-soft:#5a2a30;--blue:#cbb8ff;--grid:#4b3b66;--axis:#b3a5cf;color:var(--text);border-radius:26px;margin-bottom:6px}
+[data-skin=blocks] .perf-card .inp{color-scheme:dark}
+[data-skin=blocks] .card,[data-skin=blocks] .hold{border-radius:24px;margin-bottom:6px}
+[data-skin=blocks] .sk-tiles{gap:6px;margin:6px 0}
+[data-skin=blocks] .nav{left:12px;right:84px;width:auto;bottom:calc(12px + env(safe-area-inset-bottom,0px));padding:4px;gap:0;background:#fff;align-items:center;border-radius:33px;box-shadow:0 0 0 4px var(--bg)}
+[data-skin=blocks] .nb{flex:1;color:var(--text);min-height:54px;font-size:16px;font-weight:600;border-radius:27px}
+[data-skin=blocks] .nb.on{background:var(--text);color:#fff}
+[data-skin=blocks] .fab{position:absolute;right:-72px;top:0;width:62px;height:62px;margin:0;box-shadow:0 0 0 4px var(--bg)}
+[data-skin=paper] .section-label{margin-bottom:12px}
 </style>
 </head>
 <body>
@@ -301,8 +410,8 @@ html,body{font-family:-apple-system,'SF Pro Display','Noto Sans TC',system-ui,sa
 /* ============================================================
    ===============  設定區（要改參數改這裡）  ==================
    ============================================================ */
-var APP_VER="v10.25";       /* 本檔版本，改動時請一併更新 */
-var GAS_VER="v14.2";         /* 需搭配的 Apps Script 版本（?action=ping 可驗證）*/
+var APP_VER="v10.26";       /* 本檔版本，改動時請一併更新 */
+var GAS_VER="v14.3";         /* 需搭配的 Apps Script 版本（?action=ping 可驗證）*/
 
 /* 網路逾時與輪詢間隔（毫秒）。任何一次「更新報價」都不會超過 REFRESH_TIMEOUT_MS，
    時間到就強制解鎖，確保按鈕永遠有反應。 */
@@ -456,7 +565,7 @@ var S={
   pv:"",pLoading:false,lastUp:null,lastFail:null,pBusy:false,_lastTry:0,_pt:null,pGen:0,pStart:0,_pw:null,cur:ld(CK,"USD"),modal:null,rate:ld("pt_rate",32.5),jpyRate:ld("pt_usdjpy",null),
   optionQuoteStatus:{},
   hide:ld("pt_hide",false),synced:false,syncing:false,
-  chartRange:"1M",chartCustom:null,chartView:ld("pt_cv","mv"),bench:ld("pt_bench",""),benchErr:"",
+  chartRange:"1M",chartCustom:null,chartView:ld("pt_cv","mv"),bench:ld("pt_bench",""),benchOwn:ld("pt_bench_own",""),skin:ld("pt_skin","classic"),benchErr:"",
   costView:["breakeven","strategy"].includes(savedCostView)?savedCostView:"basis",strategyDefs:loadStrategyGroups(),strategyExpanded:null,
   hiddenSyms:ld("pt_hidden",[]),
   menu:false,
@@ -1187,7 +1296,20 @@ function removeDividend(){
 /* Benchmark (v10.25). The portfolio side is time-weighted, so money added or withdrawn does not
    count as a gain, and recorded dividends do. A row dated d is taken in Taiwan while the US session
    of d is still open at best, so a US fund is compared at its last close before d. */
-var BENCHES=[["VOO","VOO"],["QQQ","QQQ"],["0050.TW","0050"]],BENCH_TTL_MS=6*3600000;
+var BENCHES=[["QQQ","QQQ"],["VOO","VOO"],["SMH","SMH"],["0050.TW","0050"]],BENCH_TTL_MS=6*3600000;
+/* "0050" -> 0050.TW, "qqq" -> QQQ. "" when it is not a US or Taiwan symbol. */
+function benchSymbol(text){
+  var v=String(text||"").trim().toUpperCase();if(/^\d{4,6}[A-Z]?$/.test(v))v+=".TW";
+  return /^\d{4,6}[A-Z]?\.TWO?$/.test(v)||/^\^?[A-Z][A-Z0-9]{0,9}(-[A-Z]{1,3})?$/.test(v)?v:"";
+}
+function benchTw(sym){return /\.TWO?$/.test(sym)||sym==="^TWII"}
+function benchName(sym){return String(sym).replace(/\.TWO?$/,"")}
+function addBench(){
+  var box=document.getElementById("bench_own"),sym=benchSymbol(box&&box.value);
+  if(!sym){alert("請輸入美股或台股代號，例如 QQQ、SOXX、0050。");return}
+  if(!BENCHES.some(function(b){return b[0]===sym})){if(S.benchOwn&&S.benchOwn!==sym)localStorage.removeItem("pt_bench_"+S.benchOwn);S.benchOwn=sym;sv("pt_bench_own",sym)}
+  S.benchAdd=false;S.bench="";setBench(sym);
+}
 function benchCache(sym){var c=ld("pt_bench_"+sym,null);return c&&Array.isArray(c.rows)&&c.rows.length?c:null}
 function setBench(sym){S.bench=S.bench===sym?"":sym;sv("pt_bench",S.bench);S.benchErr="";render();loadBench(true)}
 function loadBench(force){
@@ -1198,7 +1320,7 @@ function loadBench(force){
   S.benchBusy=true;S.benchTried=Date.now();render(!force);
   gasFetch(GS+"?action=bench&sym="+encodeURIComponent(sym)+"&from="+from,{cache:"no-store"},GAS_TIMEOUT_MS).then(function(d){
     var rows=d&&d.ok&&Array.isArray(d.rows)?d.rows.filter(function(r){return Array.isArray(r)&&validTradeDay(r[0])&&r[1]>0}):[];
-    if(!rows.length)throw gasErr("gas",d&&d.e?"查不到指數資料："+d.e:"需要 Apps Script "+GAS_VER+"，請更新後重新部署");
+    if(!rows.length)throw gasErr("gas",d&&d.e&&d.e!=="unknown benchmark"?"查不到 "+benchName(sym)+" 的資料："+d.e:"需要 Apps Script "+GAS_VER+"，請更新後重新部署");
     sv("pt_bench_"+sym,{at:Date.now(),from:from,rows:rows});S.benchErr="";
   }).catch(function(e){S.benchErr=(e&&e.message)||"讀取失敗"}).then(function(){
     S.benchBusy=false;render(!force);if(S.bench&&S.bench!==sym)loadBench(true)});
@@ -1207,34 +1329,135 @@ function benchClose(rows,day,sameDay){
   var hit=null;rows.forEach(function(r){if((r[0]<day||(sameDay&&r[0]===day))&&(!hit||r[0]>hit[0]))hit=r});return hit;
 }
 function benchCompare(from,to){
-  var c=benchCache(S.bench),tw=S.bench==="0050.TW",cur=tw?"TWD":"USD";if(!c||!(from<to))return null;
-  var rows=buildChartSeries(ld(HK,[]),cur).filter(function(x){return x.d>=from&&x.d<=to&&x.eq!=null&&x.net!=null}),divs=dividendRecords(),idx=1;
+  var c=benchCache(S.bench),tw=benchTw(S.bench),cur=tw?"TWD":"USD";if(!c||!(from<to))return null;
+  var rows=buildChartSeries(ld(HK,[]),cur).filter(function(x){return x.d>=from&&x.d<=to&&x.eq!=null&&x.net!=null}),divs=dividendRecords(),idx=1,line=[{d:null,m:0,b:0}];
   if(rows.length<2)return null;
   function money(e){var usd=e.cur==="TWD"?e.amount/S.rate:e.cur==="JPY"?e.amount/S.jpyRate:e.amount;return cur==="USD"?usd:e.cur==="TWD"?e.amount:usd*S.rate}
   for(var i=1;i<rows.length;i++){
     var a=rows[i-1],b=rows[i];if(!(a.eq>0))return null;
     var paid=divs.reduce(function(sum,e){return sum+(e.date>a.d&&e.date<=b.d?money(e):0)},0);
-    var r=(b.eq-(b.net-a.net)+paid)/a.eq;if(!Number.isFinite(r)||r<=0)return null;idx*=r;
+    var r=(b.eq-(b.net-a.net)+paid)/a.eq;if(!Number.isFinite(r)||r<=0)return null;idx*=r;line.push({d:b.d,m:(idx-1)*100,b:null});
   }
   var p0=benchClose(c.rows,rows[0].d,tw),p1=benchClose(c.rows,rows[rows.length-1].d,tw);
   if(!p0||!p1||dayShift(p1[0],10)<rows[rows.length-1].d)return null;
-  return {mine:(idx-1)*100,bench:(p1[1]/p0[1]-1)*100,from:rows[0].d,to:rows[rows.length-1].d,cur:cur};
+  var at=0,last=p0;line.forEach(function(x){if(!x.d)return;while(at<c.rows.length&&(c.rows[at][0]<x.d||(tw&&c.rows[at][0]===x.d)))last=c.rows[at++];x.b=(last[1]/p0[1]-1)*100});
+  return {line:line,mine:(idx-1)*100,bench:(p1[1]/p0[1]-1)*100,from:rows[0].d,to:rows[rows.length-1].d,cur:cur};
+}
+function benchChart(r,name){
+  var w=340,ht=150,l=38,t=10,bt=126,all=[0];r.line.forEach(function(x){all.push(x.m,x.b)});
+  var lo=Math.min.apply(null,all),hi=Math.max.apply(null,all);if(hi-lo<1){hi+=.5;lo-=.5}
+  var X=function(i){return l+i/(r.line.length-1)*(w-l-4)},Y=function(v){return t+(hi-v)/(hi-lo)*(bt-t)},path=function(k){return r.line.map(function(x,i){return (i?"L":"M")+X(i).toFixed(1)+" "+Y(x[k]).toFixed(1)}).join("")};
+  var grid=[hi,lo].concat(lo<-(hi-lo)*.12&&hi>(hi-lo)*.12?[0]:[]);
+  return '<svg class="bench-svg" viewBox="0 0 '+w+' '+ht+'" role="img" aria-label="我的組合 '+fm(r.mine)+'%，'+esc(name)+' '+fm(r.bench)+'%">'+grid.map(function(v){return '<path d="M'+l+' '+Y(v).toFixed(1)+'H'+(w-4)+'" stroke="var(--grid)"/><text x="'+(l-5)+'" y="'+(Y(v)+4).toFixed(1)+'" text-anchor="end" font-size="11" fill="var(--axis)">'+Math.round(v)+'%</text>'}).join("")
+    +'<path d="'+path("b")+'" fill="none" stroke="var(--muted)" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round"/><path d="'+path("m")+'" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>'
+    +'<text x="'+l+'" y="146" font-size="11" fill="var(--axis)">'+esc(r.from.slice(5))+'</text><text x="'+(w-4)+'" y="146" text-anchor="end" font-size="11" fill="var(--axis)">'+esc(r.to.slice(5))+'</text></svg>'
+    +'<div class="opt-note" style="margin:0 0 4px"><b style="color:var(--accent)">━</b> 我的組合　<b>┅</b> '+esc(name)+'</div>';
 }
 function benchHtml(data){
-  var h='<section class="year-perf" aria-label="對照大盤"><div class="year-perf-head"><span class="perf-chg-label">對照大盤</span><span>'+BENCHES.map(function(b){
-    var on=S.bench===b[0];return '<button type="button" class="rp '+(on?"on":"")+'" aria-pressed="'+on+'" onclick="setBench(\''+b[0]+'\')">'+b[1]+'</button>'}).join(" ")+'</span></div>';
+  var list=BENCHES.concat(S.benchOwn&&!BENCHES.some(function(b){return b[0]===S.benchOwn})?[[S.benchOwn,benchName(S.benchOwn)]]:[]);
+  var h='<section class="year-perf" aria-label="對照大盤"><div class="year-perf-head"><span class="perf-chg-label">對照大盤</span></div><div class="bench-row">'+list.map(function(b){
+    var on=S.bench===b[0];return '<button type="button" class="rp '+(on?"on":"")+'" aria-pressed="'+on+'" data-b="'+esc(b[0])+'" onclick="setBench(this.dataset.b)">'+esc(b[1])+'</button>'}).join("")
+    +'<button type="button" class="rp" aria-expanded="'+!!S.benchAdd+'" onclick="S.benchAdd=!S.benchAdd;render()">自選</button></div>';
+  if(S.benchAdd)h+='<form class="bench-form" onsubmit="event.preventDefault();addBench()"><input id="bench_own" class="inp" aria-label="自選大盤代號" maxlength="14" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="例如 SOXX、VGT、00881" value="'+esc(benchName(S.benchOwn||""))+'"><button class="bp">比較</button></form>';
   if(!S.bench)return h+'</section>';
   function pct(v){return (v>=0?"+":"")+fm(v)+"%"}
-  var good=(data||[]).filter(function(x){return x.eq!=null}),r=good.length>1?benchCompare(good[0].d,good[good.length-1].d):null,name=BENCHES.find(function(b){return b[0]===S.bench});
-  name=name?name[1]:S.bench;
+  var good=(data||[]).filter(function(x){return x.eq!=null}),r=good.length>1?benchCompare(good[0].d,good[good.length-1].d):null,name=benchName(S.bench);
   if(r){
     var gap=r.mine-r.bench;
-    h+=sr("我的組合",pct(r.mine))+sr(name,(r.bench>=0?"+":"")+fm(r.bench)+"%")+sr("差距",(gap>=0?"+":"")+fm(gap)+" pp",gap>=0?"var(--up)":"var(--down)");
+    h+=benchChart(r,name)+sr("我的組合",pct(r.mine))+sr(esc(name),(r.bench>=0?"+":"")+fm(r.bench)+"%")+sr("差距",(gap>=0?"+":"")+fm(gap)+" pp",gap>=0?"var(--up)":"var(--down)");
     h+='<p class="opt-note">'+esc(r.from)+' 至 '+esc(r.to)+'，以 '+(r.cur==="USD"?"美元":"台幣")+'計。組合為時間加權報酬，已排除加碼與提領；大盤含息。</p>';
-  }else if(S.benchBusy)h+='<p class="opt-note">讀取 '+name+' 資料中…</p>';
+  }else if(S.benchBusy)h+='<p class="opt-note">讀取 '+esc(name)+' 資料中…</p>';
   else if(!benchCache(S.bench))h+='<p class="opt-note">'+esc(S.benchErr||"尚未取得資料。")+' <button type="button" class="asset-link" onclick="loadBench(true)">重試</button></p>';
   else h+='<p class="opt-note">這段期間的淨值紀錄不足或尚待估值，無法比較。</p>';
   return h+'</section>';
+}
+/* === Skins (v10.26) === */
+var SKINS=[["classic","原版","#000000"],["night","夜航","#2b2d8c"],["paper","白紙","#ffffff"],["blocks","色塊","#ebe4f7"]];
+var SKIN_FONT={night:"Manrope:wght@500;600;700;800",paper:"Archivo:wght@400;500;600;700;800;900",blocks:"Familjen+Grotesk:wght@500;600;700"};
+function applySkin(){
+  var skin=SKINS.find(function(x){return x[0]===S.skin})||SKINS[0],root=document.documentElement,meta=document.querySelector('meta[name="theme-color"]');
+  S.skin=skin[0];
+  if(S.skin==="classic")root.removeAttribute("data-skin");else root.setAttribute("data-skin",S.skin);
+  if(meta)meta.setAttribute("content",skin[2]);
+  /* Latin and digits only; without a connection the system font is used and nothing waits for it. */
+  var id="skin-font-"+S.skin,font=SKIN_FONT[S.skin];
+  if(font&&!document.getElementById(id)){var link=document.createElement("link");link.id=id;link.rel="stylesheet";link.href="https://fonts.googleapis.com/css2?family="+font+"&display=swap";document.head.appendChild(link)}
+}
+function setSkin(name){S.skin=name;applySkin();sv("pt_skin",S.skin);render()}
+function icon(name,emoji){
+  if(S.skin==="classic")return emoji;
+  var p={hide:'<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',shown:'<path d="M3 3l18 18M10 5.2A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3 3.8M6.5 6.8A16 16 0 0 0 2 12s3.6 7 10 7a10 10 0 0 0 4.6-1.1"/>',
+    refresh:'<path d="M20 11a8 8 0 1 0-2 6M20 5v6h-6"/>',busy:'<circle cx="12" cy="12" r="8" stroke-dasharray="6 6"/>',menu:'<path d="M4 8h16M4 16h11"/>',close:'<path d="M6 6l12 12M18 6L6 18"/>'}[name];
+  return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+p+'</svg>';
+}
+function skinModal(){
+  var look={classic:["#000","#0a1f14","#00ff88","#141414"],night:["#0b1030","#2b2d8c","#ffe08a","#161c47"],paper:["#fff","#1c3fd1","#101216","#dfe2e7"],blocks:["#ebe4f7","#ff7a4d","#21182f","#b99bff"]};
+  var h='<div class="modal" onclick="if(event.target===this)set({modal:null})"><div class="card" role="dialog" aria-label="外觀" style="padding:18px;max-width:380px;width:100%;max-height:86vh;overflow-y:auto"><div style="font-weight:700;font-size:18px">外觀</div><p class="opt-note">只改畫面，帳本和數字都一樣。每台裝置可以選不同樣式。</p><div class="skin-pick">';
+  SKINS.forEach(function(x){var c=look[x[0]];
+    h+='<button type="button" aria-pressed="'+(S.skin===x[0])+'" onclick="setSkin(\''+x[0]+'\')"><svg viewBox="0 0 120 84" aria-hidden="true"><path fill="'+c[0]+'" d="M0 0h120v84H0z"/><path fill="'+c[1]+'" d="'+(x[0]==="blocks"?"M8 24h58v36H8z":"M0 10h120v32H0z")+'"/><path fill="'+c[3]+'" d="'+(x[0]==="blocks"?"M70 24h42v36H70z":"M8 50h104v8H8zM8 63h104v8H8z")+'"/><path fill="none" stroke="'+c[2]+'" stroke-width="4" d="'+(x[0]==="blocks"?"M10 74h34":x[0]==="paper"?"M8 50h104":"M10 36l24-8 20 5 26-14 28-3")+'"/></svg>'+x[1]+'</button>'});
+  return h+'</div><button type="button" class="bp" style="width:100%;margin-top:14px" onclick="set({modal:null})">完成</button></div></div>';
+}
+/* Squarified treemap in percent of a w x ht box: [{x,y,w,h}] in the order of the values. */
+function treemap(values,w,ht){
+  var total=values.reduce(function(a,b){return a+b},0),area=values.map(function(v){return v/total*w*ht}),out=[],x=0,y=0,W=w,H0=ht,i=0;
+  function worst(row,side){var s=row.reduce(function(a,b){return a+b},0);return row.reduce(function(m,a){return Math.max(m,side*side*a/(s*s),s*s/(side*side*a))},0)}
+  while(i<area.length){
+    var side=Math.min(W,H0),row=[area[i]];
+    while(i+row.length<area.length&&worst(row.concat(area[i+row.length]),side)<=worst(row,side))row.push(area[i+row.length]);
+    var sum=row.reduce(function(a,b){return a+b},0),thick=sum/side,at=0;
+    row.forEach(function(a){var len=a/thick;
+      out.push(W>=H0?{x:x,y:y+at,w:thick,h:len}:{x:x+at,y:y,w:len,h:thick});at+=len});
+    if(W>=H0){x+=thick;W-=thick}else{y+=thick;H0-=thick}
+    i+=row.length;
+  }
+  return out.map(function(r){return {x:r.x/w*100,y:r.y/ht*100,w:r.w/w*100,h:r.h/ht*100,pw:r.w,ph:r.h}});
+}
+function skinPct(v){return (v>=0?"+":"")+fm(v)+"%"}
+function openHolding(symbol){if(calc().ledgerBySymbol[symbol]&&calc().op.some(function(x){return x.s===symbol})){S.det=symbol;S.pv="";set({v:"det"})}}
+/* part: the overview cut into the blocks the original look shows in order. c: the figures it already worked out. */
+function skinHome(part,c){
+  var D=ds(),sign=function(v){return v>=0?"+":"−"},tone=function(v){return v>=0?"var(--up)":"var(--down)"},money=function(v){return H(sign(v)+D+dfm(Math.abs(v)))};
+  var fit=function(text,size){return ' style="font-size:min('+size+'px,calc((min(100vw,480px) - 44px)/'+(String(text).replace(/<[^>]*>/g,"").length*.61).toFixed(2)+'))"'};
+  var today=c.hasToday?money(c.day):"待報價",dayPct=c.hasToday?H(skinPct(c.dayPct)):"",net=H(D+dfm(c.net));
+  var todayName=c.hasOptions?"股票今天":"今天",note=(c.pendingToday.length?'<div class="opt-note" style="color:inherit">'+(c.hasToday?'僅計已有報價的部位。':'')+esc(c.pendingToday.join('、'))+' 待當期報價或昨收。</div>':'')+(c.pendingValues?'<div class="opt-note" style="color:inherit">淨值為已估值小計，另有 '+c.pendingValues+' 檔國泰持股待報價。</div>':'');
+  var allocNote=c.pendingStocks.length?'<p class="opt-note">'+c.pendingStocks.map(esc).join('、')+' 有部位待報價或匯率，占比僅計已估值部位。</p>':'';
+  var moved=c.rows.filter(function(r){return r.disp!=null}),sum=c.slices.reduce(function(a,b){return a+b.v},0);
+  var rest=part.strip+part.options,tail=part.holdings+part.tail,out="";
+  var kpi=[["全期損益",money(c.total)+(c.hasOptions?"":' <span style="font-size:13px;font-weight:600">'+H(skinPct(c.totalPct))+'</span>'),tone(c.total)],["持倉成本",H(D+dfm(c.cost)),""],["未實現",money(c.unreal),tone(c.unreal)],["已實現",money(c.real),tone(c.real)]];
+  function tiles(){return '<div class="sk-tiles">'+kpi.map(function(k){return '<div><small>'+k[0]+'</small><b'+(k[2]?' style="color:'+k[2]+'"':'')+'>'+k[1]+'</b></div>'}).join("")+'</div>'}
+  function movers(){
+    if(!moved.length)return "";
+    var hi=Math.max.apply(null,moved.map(function(r){return Math.max(r.disp,0)})),lo=Math.max.apply(null,moved.map(function(r){return Math.max(-r.disp,0)})),span=hi+lo||1,axis=lo/span*100;
+    return moved.map(function(r){var w=Math.abs(r.disp)/span*100;
+      return '<button type="button" class="sk-btn sk-mv" data-s="'+esc(r.s)+'" onclick="openHolding(this.dataset.s)"><b>'+esc(r.s)+(r.closed?'<small style="display:block;font-size:11px;font-weight:500">已平</small>':'')+'</b><span class="sk-bar" aria-hidden="true"'+(S.hide?' style="visibility:hidden"':'')+'><u style="left:'+axis.toFixed(1)+'%"></u><i style="left:'+(r.disp>=0?axis:axis-w).toFixed(1)+'%;width:'+w.toFixed(1)+'%;background:'+tone(r.disp)+'"></i></span><b>'+H(sign(r.disp)+dfmK(Math.abs(r.disp)).replace(/^(NT)?\$/,""))+'</b><span>'+(r.pct!=null?H(skinPct(r.pct)):"")+'</span></button>'}).join("");
+  }
+  if(S.skin==="night"){
+    var hue=["#8ea2ff","#6ee7c2","#ffe08a","#ffa196","#cbb8ff","#7fd4ff","#f7b5dc","#b0b7e4"];
+    out='<section class="sk-hero" aria-label="總覽"><div style="font-size:15px;color:#d3d6fa">總淨值</div><div class="sk-big port-val"'+fit(net,50)+'>'+net+'</div><div style="font-size:21px;margin-top:4px"><b class="today-val" style="color:'+tone(c.day)+'">'+today+'</b> <span style="color:'+tone(c.day)+'">'+dayPct+'</span> <span style="font-size:14px;color:#d3d6fa">'+todayName+'</span></div>'+note
+      +(moved.length?'<details class="sk-move"'+(S._mv?' open':'')+' ontoggle="S._mv=this.open"><summary>今天各檔漲跌</summary>'+movers()+'</details>':'')+'</section>';
+    out+=part.perf+tiles();
+    if(sum>0)out+='<section class="card" aria-label="持股配置"><div class="sk-row"><h2 style="font-size:17px">配置</h2><span style="font-size:14px;color:var(--muted)">股票 '+H(D+dfm(sum))+'</span></div><div class="sk-alloc" aria-hidden="true" style="margin-top:10px">'+c.slices.map(function(x,i){return '<i style="flex:'+(x.v/sum*100).toFixed(2)+';background:'+hue[i%hue.length]+'"></i>'}).join("")+'</div><div class="sk-key">'+c.slices.map(function(x,i){return '<span><i style="background:'+hue[i%hue.length]+'"></i>'+esc(x.s)+' '+fm(x.v/sum*100)+'%</span>'}).join("")+'</div>'+allocNote+'</section>';
+    else out+=allocNote;
+    out+=rest+tail;
+  }else if(S.skin==="paper"){
+    out='<section class="sk-hero'+(c.hasToday&&c.day<0?' loss':'')+'" aria-label="總覽"><div style="font-size:16px">'+todayName+'</div><div class="sk-big today-val"'+fit(today,70)+'>'+today+'</div><div class="sk-row" style="font-size:17px;margin-top:12px"><span>'+dayPct+'</span><span>總淨值 <b class="port-val">'+net+'</b></span></div>'+note+'</section>';
+    if(moved.length)out+='<h2 class="sk-h sk-row">今天誰在動<span style="font-size:13px;font-weight:500;color:var(--muted)">損益，'+(S.cur==="TWD"?"台幣":"美元")+'</span></h2>'+movers();
+    out+='<h2 class="sk-h">績效</h2>'+part.perf+'<h2 class="sk-h">總帳</h2>'+kpi.map(function(k){return '<div class="sk-line"><span>'+k[0]+'</span><b'+(k[2]?' style="color:'+k[2]+'"':'')+'>'+k[1]+'</b></div>'}).join("");
+    if(sum>0)out+='<h2 class="sk-h sk-row">配置<span style="font-size:13px;font-weight:500;color:var(--muted)">股票 '+H(D+dfm(sum))+'</span></h2>'+c.slices.map(function(x){return '<div class="sk-line"><b style="width:64px">'+esc(x.s)+'</b><i style="flex:1;height:14px"><i style="display:block;height:14px;background:var(--accent);width:'+(x.v/c.slices[0].v*100).toFixed(1)+'%"></i></i><b>'+fm(x.v/sum*100)+'%</b></div>'}).join("");
+    out+=allocNote+rest+tail;
+  }else{
+    var fill=["#ff7a4d","#b99bff","#ffc83d","#7fd4ff","#7ee2ab","#ff9ec4","#d8c9f5","#ffffff"],list=c.slices.slice(0,7),other=c.slices.slice(7).reduce(function(a,b){return a+b.v},0);
+    if(other>0)list=list.concat({s:"其他",v:other,other:true});
+    out='<section class="sk-hero" aria-label="總覽"><div style="font-size:15px;color:var(--muted)">總淨值</div><div class="sk-big port-val"'+fit(net,50)+'>'+net+'</div><div class="sk-pills"><span>'+todayName+' <b class="today-val">'+today+'</b></span>'+(dayPct?'<span>'+dayPct+'</span>':'')+'</div>'+note+'</section>';
+    if(list.length){
+      var tall=list.length<3?230:list.length<5?360:450;
+      out+='<section class="sk-tree" aria-label="持股，方塊大小是占比" style="height:'+tall+'px">'+treemap(list.map(function(x){return x.v}),366,tall).map(function(r,i){
+        var x=list[i],m=c.map[x.s],small=r.pw<84||r.ph<76,p=m&&m.pct!=null?(m.pct>=0?"▲":"▼")+fm(Math.abs(m.pct))+"%":"",big=Math.max(14,Math.min(38,(r.pw-36)/4.9,r.ph/4));
+        return '<button type="button" class="sk-tile'+(small?' s':'')+'" data-s="'+esc(x.s)+'"'+(x.other?' disabled':' onclick="openHolding(this.dataset.s)"')+' style="left:'+r.x.toFixed(3)+'%;top:'+r.y.toFixed(3)+'%;width:'+r.w.toFixed(3)+'%;height:'+r.h.toFixed(3)+'%"><span style="background:'+fill[i]+'"><span><b style="font-size:'+(small?13:Math.max(16,big*.72)).toFixed(0)+'px">'+esc(x.s)+'</b>'+(small?'':'<small>'+H(dfmK(x.v).replace(/^NT/,""))+'　'+fm(x.v/sum*100)+'%</small>')+'</span>'+(small?'':'<b style="font-size:'+big.toFixed(0)+'px">'+(p?H(p):"")+'</b>')+'</span></button>'}).join("")+'</section>';
+    }
+    out+=allocNote+part.perf+tiles()+rest+tail;
+  }
+  return out;
 }
 function openFunding(symbol){
   var p=calc().op.find(function(x){return x.s===symbol});if(!p||p.tp==="crypto"||!p.c)return;
@@ -3724,7 +3947,7 @@ function runGasDiag(){
 function hhmm(ms){var d=new Date(ms);return("0"+d.getHours()).slice(-2)+":"+("0"+d.getMinutes()).slice(-2)}
 function renderConnCard(){
   var h='<div class="section-label">雲端連線</div><div class="card" style="font-size:12px;line-height:1.7;color:var(--muted)">';
-  h+='<div style="display:flex;justify-content:space-between;gap:8px"><span>GAS 網址結尾</span><b style="color:#fff;font-family:ui-monospace,monospace">'+esc(gasTail())+'</b></div>';
+  h+='<div style="display:flex;justify-content:space-between;gap:8px"><span>GAS 網址結尾</span><b style="color:var(--text);font-family:ui-monospace,monospace">'+esc(gasTail())+'</b></div>';
   var pf=calc(),ny=0,nf=0,ns=0,i;for(i=0;i<pf.op.length;i++){var d=S.pr[pf.op[i].s];if(!d||isTW(pf.op[i].s))continue;if(d.src==="fh")nf++;else if(d.src==="y-stale")ns++;else ny++}
   h+='<div style="display:flex;justify-content:space-between;gap:8px"><span>美股報價來源</span><span style="text-align:right">Yahoo（經 GAS）'+ny+' · Finnhub '+nf+(ns?' · 較舊的 Yahoo '+ns:'')+'</span></div>';
   var ls=latStats();
@@ -3762,7 +3985,7 @@ function renderHealth(){
   var R=healthReport(),h="",i,nErr=0,nWarn=0;
   for(i=0;i<R.iss.length;i++){if(R.iss[i].lv===0)nErr++;else if(R.iss[i].lv===1)nWarn++}
   var ls=S.lastSync||ld("pt_lastsync",0),bak=ld(BK,null),nDel=0,D=ld(DK,{});for(var dk in D)nDel++;
-  h+='<div class="hdr"><button class="hib" style="width:auto;padding:0 8px;font-size:18px;color:var(--muted)" onclick="set({v:\'home\'})">‹</button><div class="brand"><span class="brand-name">資料健檢</span></div><button class="hib" onclick="toggleHide()">'+(S.hide?"👁":"🙈")+'</button></div><div class="scr"><div class="cnt">';
+  h+='<div class="hdr"><button class="hib" style="width:auto;padding:0 8px;font-size:18px;color:var(--muted)" onclick="set({v:\'home\'})">‹</button><div class="brand"><span class="brand-name">資料健檢</span></div><button class="hib" onclick="toggleHide()">'+(S.hide?icon("hide","👁"):icon("shown","🙈"))+'</button></div><div class="scr"><div class="cnt">';
   var ok=!nErr&&!nWarn,bc=nErr?"var(--down)":nWarn?"var(--amber)":"var(--up)";
   h+='<div class="card" style="border-left:3px solid '+bc+';margin-bottom:12px"><div style="font-size:16px;font-weight:700;color:'+bc+';margin-bottom:6px">'+(ok?"✓ 帳目一致":(nErr?nErr+" 個錯誤":"")+(nErr&&nWarn?" · ":"")+(nWarn?nWarn+" 個提醒":""))+'</div>';
   h+='<div style="font-size:12px;color:var(--muted);line-height:1.7">本機 '+R.n+' 筆交易 · '+R.list.length+' 檔個股 · 刪除紀錄 '+nDel+' 筆<br>'+(ls?"上次雲端同步 "+new Date(ls).toLocaleString("zh-TW"):"尚未用新版同步過")+'</div>';
@@ -3799,9 +4022,9 @@ function renderHealth(){
   if(nGone)h+='<div onclick="S._hGone=!S._hGone;render()" style="padding:11px 14px;font-size:12px;color:var(--blue);cursor:pointer;text-align:center">'+(S._hGone?'▲ 收起已清倉':'▼ 顯示已清倉 '+nGone+' 檔')+'</div>';
   h+='</div>';
   h+='<div class="section-label">交易遺失時怎麼救回</div><div class="card" style="font-size:12px;line-height:1.75;color:var(--muted)">';
-  h+='<b style="color:#fff">1. 先在每台裝置按一次「雲端同步」</b><br>新版同步是合併制：任何一台還留著那幾筆交易，同步後就會回到所有裝置。<br>';
-  h+='<b style="color:#fff">2. 從 Google 試算表版本記錄找回</b><br>開 PortfolioDB → 檔案 → 版本記錄 → 查看版本記錄 → 選遺失前的日期 → 複製 A 欄內容 → 回 app「⋯ → 匯入合併」貼上。只會補回缺少的交易，不會覆蓋現有資料。<br>';
-  if(bak&&bak.tr)h+='<b style="color:#fff">3. 還原上次同步前的本機資料</b><br><button class="bs" style="width:100%;margin-top:6px;padding:9px;font-size:12px" onclick="restoreBak()">檢視 '+new Date(bak.at).toLocaleString("zh-TW")+' 的本機快照（'+bak.tr.length+' 筆）</button>';
+  h+='<b style="color:var(--text)">1. 先在每台裝置按一次「雲端同步」</b><br>新版同步是合併制：任何一台還留著那幾筆交易，同步後就會回到所有裝置。<br>';
+  h+='<b style="color:var(--text)">2. 從 Google 試算表版本記錄找回</b><br>開 PortfolioDB → 檔案 → 版本記錄 → 查看版本記錄 → 選遺失前的日期 → 複製 A 欄內容 → 回 app「⋯ → 匯入合併」貼上。只會補回缺少的交易，不會覆蓋現有資料。<br>';
+  if(bak&&bak.tr)h+='<b style="color:var(--text)">3. 還原上次同步前的本機資料</b><br><button class="bs" style="width:100%;margin-top:6px;padding:9px;font-size:12px" onclick="restoreBak()">檢視 '+new Date(bak.at).toLocaleString("zh-TW")+' 的本機快照（'+bak.tr.length+' 筆）</button>';
   var di=devInfo();if(di)h+='<div style="text-align:center;font-size:10px;color:var(--dim);padding:12px 0 4px">'+di+' · '+APP_VER+'</div>';
   h+='</div></div></div>';
   if(S.modal&&S.modal.type==="import")h+=importModal();
@@ -3816,7 +4039,7 @@ function importModal(){
     h+='<div style="display:flex;gap:8px;margin-top:12px"><button class="bs" onclick="set({modal:null})">取消</button><button class="bp" onclick="var o=parseImport(document.getElementById(\'imp_txt\').value);if(!o){toast(\'無法辨識內容\');return}importPreview(o)">預覽</button></div>';
   }else{
     var ad=S.imp.add,accountCount=S.imp.accounts.length,n=ad.length+accountCount;
-    h+='<div style="font-size:12px;color:var(--muted);margin-bottom:10px">來源共 '+S.imp.src.tr.length+' 筆，其中 <b style="color:'+(ad.length?"var(--up)":"#fff")+'">'+ad.length+' 筆</b>是本機沒有的：</div>';
+    h+='<div style="font-size:12px;color:var(--muted);margin-bottom:10px">來源共 '+S.imp.src.tr.length+' 筆，其中 <b style="color:'+(ad.length?"var(--up)":"var(--text)")+'">'+ad.length+' 筆</b>是本機沒有的：</div>';
     h+='<div style="flex:1;overflow-y:auto;min-height:60px;border:1px solid var(--border);border-radius:10px;padding:4px 10px">';
     if(accountCount)h+='<p class="opt-note">資產紀錄 '+accountCount+' 筆（現金、國泰或融資設定）</p>';
     if(!n)h+='<div style="font-size:12px;color:var(--dim);padding:14px 0;text-align:center">沒有需要補入的紀錄</div>';
@@ -3843,7 +4066,7 @@ function recoveryPage(){
 }
 
 function gasCode(){
-  return "var SHEET_NAME = 'Data';\nvar GAS_VERSION = 'v14.2';\n\nfunction doGet(e) {\n  var action = (e.parameter.action || '').toString();\n  if (action === 'ping') return jsonOut({ok:true, msg:'pong', version:GAS_VERSION});\n  if (action === 'read') return readData();\n  if (action === 'twprice') return getTWPrice(e.parameter.sym);\n  if (action === 'ytd') return getYtd(e.parameter.sym, e.parameter.mkt, e.parameter.year);\n  if (action === 'quotes') return getQuotes(e.parameter.syms, e.parameter.mkt, e.parameter.night === '1');\n  if (action === 'diag') return getDiag(e.parameter.sym, e.parameter.mkt);\n  if (action === 'probe') return getProbe(e.parameter.sym);\n  if (action === 'bench') return getBench(e.parameter.sym, e.parameter.from);\n  return jsonOut({ok:false});\n}\n\nfunction doPost(e) {\n  var lock = LockService.getScriptLock();\n  try { lock.waitLock(25000); } catch (le) { return jsonOut({ok:false, e:'雲端忙碌中，請稍後再試'}); }\n  try {\n    var d = JSON.parse(e.postData.contents);\n    var sh = dataSheet();\n    var R = readColsN(sh), cur = R.s;\n    var curTr = pj(cur[0], []);\n    if (curTr === null) return jsonOut({ok:false, e:'雲端交易資料無法解析，已中止寫入以免覆蓋'});\n    var A = {tr: curTr, pr: pj(cur[1], {}) || {}, hist: pj(cur[2], []) || [], del: pj(cur[3], {}) || {}};\n    var B = {tr: pj(d.trades, []) || [], pr: pj(d.prices, {}) || {}, hist: pj(d.history, []) || [], del: pj(d.del, {}) || {}};\n    var M = mergeCore(A, B);\n    var out = [JSON.stringify(M.tr), JSON.stringify(M.pr), JSON.stringify(M.hist), JSON.stringify(M.del)];\n    /* v12: only columns whose content changed are written, and history only when something other\n       than today's snapshot changed (or today has no row yet) -- about once a day. Rewriting all\n       four columns on every sync is what made the old spreadsheet slow to open. */\n    var skip = {};\n    if (sameHistoryButToday(A.hist, M.hist, syncDay(d.today))) skip[2] = 1;\n    var wrote = writeChanged(sh, out, cur, R.n, skip);\n    return jsonOut({ok:true, merged:true, version:GAS_VERSION, wrote:wrote, n:M.tr.length, trades:out[0], prices:out[1], history:out[2], del:out[3]});\n  } catch(err) { return jsonOut({ok:false, e:err.message}); }\n  finally { lock.releaseLock(); }\n}\n\n/* Storage: column A = trades, B = prices, C = history, D = deletions. Each value is split\n   into 40k-char chunks down the column (a Sheets cell holds at most 50k), every chunk\n   prefixed with ~ so Sheets never reads one as a number, date or formula. The old\n   single-cell layout (A1/B1/C1) reads back unchanged. */\nfunction dataSheet() {\n  var ss = SpreadsheetApp.getActiveSpreadsheet();\n  return ss.getSheetByName(SHEET_NAME) || ss.insertSheet(SHEET_NAME);\n}\nfunction pj(v, f) {\n  if (v === undefined || v === null || v === '') return f;\n  if (typeof v !== 'string') return v;\n  try { return JSON.parse(v); } catch (x) { return null; }\n}\nfunction readColsN(sh) {\n  var out = ['', '', '', ''], n = [0, 0, 0, 0];\n  if (!sh) return {s: out, n: n};\n  var lr = sh.getLastRow();\n  if (lr < 1) return {s: out, n: n};\n  var v = sh.getRange(1, 1, lr, 4).getValues();\n  for (var c = 0; c < 4; c++) {\n    var acc = '';\n    for (var r = 0; r < v.length; r++) {\n      var x = v[r][c];\n      if (x === '' || x === null) break;\n      x = String(x);\n      if (x.charAt(0) === '~') x = x.substring(1);\n      acc += x;\n      n[c] = r + 1;\n    }\n    out[c] = acc;\n  }\n  return {s: out, n: n};\n}\nfunction readCols(sh) { return readColsN(sh).s; }\n/* Writes only the columns whose text differs from what is stored, each split into 40k-char\n   chunks down its own column (a cell holds at most 50k), every chunk prefixed with ~ so Sheets\n   never reads it as a number, date or formula. Rows a shorter column no longer uses are cleared\n   in that column only. Nothing changed = nothing written. Returns the letters written, e.g. \"AB\". */\nfunction writeChanged(sh, cols, old, oldN, skip) {\n  var CH = 40000, wrote = '', c, i;\n  for (c = 0; c < cols.length; c++) {\n    if (skip[c] || String(cols[c]) === String(old[c])) continue;\n    var str = String(cols[c]), p = [];\n    for (i = 0; i < str.length; i += CH) p.push(['~' + str.substring(i, i + CH)]);\n    if (!p.length) p.push(['~']);\n    sh.getRange(1, c + 1, p.length, 1).setValues(p);\n    if (oldN[c] > p.length) sh.getRange(p.length + 1, c + 1, oldN[c] - p.length, 1).clearContent();\n    wrote += 'ABCD'.charAt(c);\n  }\n  if (wrote) SpreadsheetApp.flush();\n  return wrote;\n}\n/* \"Today\" is the sending device's local date, the key its history rows use. Older pages\n   send none, so fall back to Taiwan's date rather than UTC, which is a day behind there\n   from 00:00 to 08:00. */\nfunction syncDay(day) {\n  day = String(day || '');\n  return /^\\d{4}-\\d{2}-\\d{2}$/.test(day) ? day : Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy-MM-dd');\n}\n/* true when the two histories differ at most in today's entry AND the stored one already has\n   today -- then the history column is left alone until something else in it changes. */\nfunction sameHistoryButToday(stored, merged, today) {\n  var a = {}, b = {}, has = false, i, k;\n  for (i = 0; i < stored.length; i++) { var x = stored[i]; if (!x || !x.d) continue; if (x.d === today) has = true; else a[x.d] = JSON.stringify(x); }\n  if (!has) return false;\n  for (i = 0; i < merged.length; i++) { var y = merged[i]; if (y && y.d && y.d !== today) b[y.d] = JSON.stringify(y); }\n  for (k in a) if (a[k] !== b[k]) return false;\n  for (k in b) if (a[k] !== b[k]) return false;\n  return true;\n}\n\nfunction readData() {\n  try {\n    var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_NAME);\n    if (!sh) return jsonOut({ok:true, empty:true, version:GAS_VERSION, trades:'[]', prices:'{}', history:'[]', del:'{}'});\n    var c = readCols(sh);\n    return jsonOut({ok:true, version:GAS_VERSION, trades:c[0] || '[]', prices:c[1] || '{}', history:c[2] || '[]', del:c[3] || '{}'});\n  } catch(err) { return jsonOut({ok:false,e:err.message}); }\n}\n\n/* One request asks for both the listed (tse_) and the OTC/TPEx (otc_) board; only the\n   board that trades the code answers with a quote. \"z\" is \"-\" while no trade has printed in\n   the current snapshot: price then falls back to yesterday's close and traded is false, so\n   the page can keep an earlier trade price from today. ts is the quote time (tlong). */\nfunction getTWPrice(sym) {\n  try {\n    sym = String(sym || '').toUpperCase();\n    if (!/^\\d{4,6}[A-Z]?$/.test(sym)) return jsonOut({ok:false,price:0});\n    var url = 'https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=tse_' + sym + '.tw%7Cotc_' + sym + '.tw';\n    var resp = UrlFetchApp.fetch(url, {muteHttpExceptions:true});\n    if (resp.getResponseCode() !== 200) return jsonOut({ok:false,price:0,http:resp.getResponseCode()});\n    var r = JSON.parse(resp.getContentText()), list = r.msgArray || [];\n    for (var i = 0; i < list.length; i++) {\n      var d = list[i], z = parseFloat(d.z), y = parseFloat(d.y) || 0, traded = z > 0;\n      if (traded || y > 0) return jsonOut({ok:true,price:traded ? z : y,yesterday:y,traded:traded,\n        ts:Math.floor((+d.tlong || 0) / 1000),board:d.ex || ''});\n    }\n    return jsonOut({ok:true,price:0,yesterday:0});\n  } catch(err) { return jsonOut({ok:false,price:0}); }\n}\n/* Yahoo codes to try: listed Taiwan shares end in .TW, OTC/TPEx ones in .TWO. */\nfunction yahooSyms(sym, mkt) {\n  return (mkt === 'tw' && sym.indexOf('.') < 0) ? [sym + '.TW', sym + '.TWO'] : [sym];\n}\n\n/* YTD baseline = previous year's LAST trading day CLOSE price.\n   v6: removed Stooq (was hanging GAS via UrlFetchApp). Now Yahoo first, TWSE backup.\n   Each branch wrapped in independent try-catch so one slow source can't kill the others. */\nfunction getYtd(sym, mkt, year) {\n  var y = parseInt(year) || (new Date()).getFullYear();\n  var prevY = y - 1;\n  var tried = [];\n\n  // ---------- 1. Yahoo Finance (US as is; TW tries .TW, then .TWO for OTC) ----------\n  var yhList = yahooSyms(sym, mkt);\n  for (var yi = 0; yi < yhList.length; yi++) try {\n    var yhSym = yhList[yi];\n    var p1 = Math.floor(Date.UTC(prevY, 11, 20) / 1000);\n    var p2 = Math.floor(Date.UTC(y, 0, 5) / 1000);\n    var yurl = 'https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(yhSym)\n      + '?period1=' + p1 + '&period2=' + p2 + '&interval=1d';\n    var opts = {\n      muteHttpExceptions: true,\n      headers: {'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'}\n    };\n    var yresp = UrlFetchApp.fetch(yurl, opts);\n    var ycode = yresp.getResponseCode();\n    if (ycode === 200) {\n      var body = JSON.parse(yresp.getContentText());\n      var result = body && body.chart && body.chart.result && body.chart.result[0];\n      var ts = result && result.timestamp;\n      var quote = result && result.indicators && result.indicators.quote && result.indicators.quote[0];\n      var closes = quote && quote.close;\n      var cutoff = Math.floor(Date.UTC(y, 0, 1) / 1000);\n      var bestPrice = 0, bestTs = 0;\n      if (ts && closes) {\n        for (var i = 0; i < ts.length; i++) {\n          if (ts[i] < cutoff && closes[i] != null && closes[i] > 0) {\n            if (ts[i] > bestTs) { bestTs = ts[i]; bestPrice = closes[i]; }\n          }\n        }\n      }\n      if (bestPrice > 0) {\n        var dateStr = new Date(bestTs * 1000).toISOString().substring(0, 10);\n        return jsonOut({ok:true, price:bestPrice, source:'yahoo', baselineDate:dateStr, ticker:yhSym, tried:tried});\n      }\n      tried.push({src:'yahoo '+yhSym, reason:'no close before Jan 1'});\n    } else {\n      tried.push({src:'yahoo '+yhSym, reason:'http '+ycode});\n    }\n  } catch(err) { tried.push({src:'yahoo '+yhSym, reason:'err: '+err.message}); }\n\n  // ---------- 2. TWSE STOCK_DAY (TW only) ----------\n  if (mkt === 'tw' && /^\\d{4,6}[A-Z]?$/i.test(String(sym))) {\n    try {\n      var turl = 'https://www.twse.com.tw/exchangeReport/STOCK_DAY?response=json&date=' + prevY + '1201&stockNo=' + encodeURIComponent(sym);\n      var tresp = UrlFetchApp.fetch(turl, {muteHttpExceptions:true});\n      var tcode = tresp.getResponseCode();\n      if (tcode === 200) {\n        var r = JSON.parse(tresp.getContentText());\n        if (r.stat === 'OK' && r.data && r.data.length) {\n          var lastRow = r.data[r.data.length - 1];\n          var closeP = parseFloat(String(lastRow[6]).replace(/,/g,''));\n          if (closeP > 0) return jsonOut({ok:true, price:closeP, source:'twse', baselineDate:String(lastRow[0]), ticker:sym, tried:tried});\n        }\n        tried.push({src:'twse', reason:'no data: '+(r.stat||'unknown')});\n      } else {\n        tried.push({src:'twse', reason:'http '+tcode});\n      }\n    } catch(err) { tried.push({src:'twse', reason:'err: '+err.message}); }\n  }\n\n  return jsonOut({ok:false, price:0, tried:tried});\n}\n\n/* v14.2: daily closes of one index fund, dividends included (adjusted close), for the\n   performance card. Only the funds the app offers are accepted. */\nfunction getBench(sym, from) {\n  var allowed = {'VOO':1, 'QQQ':1, '0050.TW':1};\n  if (!allowed[sym]) return jsonOut({ok:false, e:'unknown benchmark'});\n  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(String(from)) || isNaN(Date.parse(from))) return jsonOut({ok:false, e:'bad date'});\n  try {\n    var p1 = Math.floor(Date.parse(from) / 1000) - 15 * 86400, p2 = Math.floor(Date.now() / 1000) + 86400;\n    var r = UrlFetchApp.fetch('https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(sym)\n      + '?period1=' + p1 + '&period2=' + p2 + '&interval=1d&events=div%2Csplit', {\n      muteHttpExceptions: true,\n      headers: {'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'}\n    });\n    if (r.getResponseCode() !== 200) return jsonOut({ok:false, e:'http ' + r.getResponseCode()});\n    var x = JSON.parse(r.getContentText()).chart.result[0], ind = x.indicators;\n    var closes = ind.adjclose && ind.adjclose[0] && ind.adjclose[0].adjclose;\n    var off = (x.meta && x.meta.gmtoffset) || 0, rows = [];\n    if (!closes) return jsonOut({ok:false, e:'no adjusted close'});\n    for (var i = 0; i < x.timestamp.length; i++) {\n      if (closes[i] > 0) rows.push([new Date((x.timestamp[i] + off) * 1000).toISOString().slice(0, 10), Math.round(closes[i] * 10000) / 10000]);\n    }\n    return jsonOut({ok:rows.length > 0, sym:sym, rows:rows});\n  } catch (err) { return jsonOut({ok:false, e:err.message}); }\n}\n\n/* Batch live quotes incl. pre-market / post-market, via Yahoo chart API.\n   fetchAll() runs every symbol in parallel so one client request covers the whole portfolio. */\nfunction getQuotes(syms, mkt, night) {\n  try {\n    var list = String(syms || '').split(',');\n    var reqs = [], names = [];\n    var ua = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';\n    for (var i = 0; i < list.length; i++) {\n      var s = String(list[i]).replace(/\\s/g, '');\n      if (!s) continue;\n      var yhSym = (mkt === 'tw' && s.indexOf('.') < 0) ? (s + '.TW') : s;\n      reqs.push({\n        url: 'https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(yhSym) + '?includePrePost=true&interval=1m&range=1d',\n        muteHttpExceptions: true,\n        headers: {'User-Agent': ua}\n      });\n      names.push(s);\n    }\n    if (!reqs.length) return jsonOut({ok:true, q:{}});\n    var resps = UrlFetchApp.fetchAll(reqs);\n    var out = {};\n    for (var j = 0; j < resps.length; j++) {\n      try {\n        if (resps[j].getResponseCode() !== 200) continue;\n        var parsed = parseChart(resps[j].getContentText());\n        if (parsed) out[names[j]] = parsed;\n      } catch (e2) {}\n    }\n    if (night) addNightPrices(names, out);\n    return jsonOut({ok:true, q:out});\n  } catch(err) { return jsonOut({ok:false, e:err.message}); }\n}\n\n/* Only the explicitly timestamped overnight trade is eligible. A missing\n   overnight field leaves the chart result intact. Credentials here are Yahoo's\n   anonymous visitor session, shared with the existing Yahoo diagnostic. */\nfunction addNightPrices(names, out) {\n  var now = new Date(), time = Utilities.formatDate(now, 'America/New_York', 'HH:mm:ss').split(':');\n  var hours = +time[0], seconds = hours * 3600 + (+time[1]) * 60 + (+time[2]);\n  var weekday = +Utilities.formatDate(now, 'America/New_York', 'u');\n  if (!(hours >= 20 && (weekday === 7 || weekday <= 4)) && !(hours < 4 && weekday <= 5)) return;\n  var start = Math.floor(now.getTime() / 1000) - (seconds + 4 * 3600) % 86400;\n  var eligible = names.filter(function(s){return /^[A-Z][A-Z0-9.-]*$/.test(s);});\n  if (!eligible.length) return;\n  try {\n    var auth = yahooAuth();\n    if (!auth) return;\n    for (var i = 0; i < eligible.length; i += 75) {\n      var group = eligible.slice(i, i + 75);\n      var url = 'https://query1.finance.yahoo.com/v7/finance/quote?overnightPrice=true&symbols='\n        + encodeURIComponent(group.join(',')) + '&crumb=' + encodeURIComponent(auth.crumb);\n      var response = UrlFetchApp.fetch(url, {muteHttpExceptions:true,headers:{'User-Agent':YH_UA,'Cookie':auth.cookie}});\n      if (response.getResponseCode() === 401 || response.getResponseCode() === 403) {\n        CacheService.getScriptCache().removeAll(['yh_crumb','yh_cookie']);\n        return;\n      }\n      if (response.getResponseCode() !== 200) continue;\n      var data = JSON.parse(response.getContentText()).quoteResponse;\n      (data && data.result || []).forEach(function(q) {\n        var price = +q.overnightMarketPrice, ts = +q.overnightMarketTime, now = Date.now();\n        if (group.indexOf(q.symbol) < 0 || !(price > 0 && isFinite(price) && ts > 0) ||\n            ts < start || ts * 1000 > now) return;\n        var old = out[q.symbol];\n        if (old && old.ts > ts) return;\n        out[q.symbol] = {p:price,ts:ts,sess:'overnight',src:'y-night',\n          prev:q.regularMarketPrice || null,rp:q.regularMarketPrice || null,delay:+q.exchangeDataDelayedBy || 0};\n      });\n    }\n  } catch (err) { /* Fall back to chart quotes if the optional feed is unavailable. */ }\n}\n\nfunction parseChart(txt) {\n  var body = JSON.parse(txt);\n  var r = body && body.chart && body.chart.result && body.chart.result[0];\n  if (!r) return null;\n  var meta = r.meta || {};\n  var ts = r.timestamp || [];\n  var q = r.indicators && r.indicators.quote && r.indicators.quote[0];\n  var closes = (q && q.close) || [];\n  var last = 0, lastTs = 0;\n  for (var i = closes.length - 1; i >= 0; i--) {\n    if (closes[i] != null && closes[i] > 0) { last = closes[i]; lastTs = ts[i] || 0; break; }\n  }\n  var reg = meta.regularMarketPrice || 0;\n  var regTs = meta.regularMarketTime || 0;\n  var prev = meta.chartPreviousClose || meta.previousClose || 0;\n  var sess = 'closed';\n  var cp = meta.currentTradingPeriod || {};\n  var nowS = Math.floor(new Date().getTime() / 1000);\n  if (cp.pre && nowS >= cp.pre.start && nowS < cp.pre.end) sess = 'pre';\n  else if (cp.regular && nowS >= cp.regular.start && nowS < cp.regular.end) sess = 'regular';\n  else if (cp.post && nowS >= cp.post.start && nowS < cp.post.end) sess = 'post';\n  else if (cp.pre && cp.post) {\n    /* Outside pre/regular/post = the 8pm-4am ET overnight window (Blue Ocean ATS).\n       Only call it live if the newest bar is genuinely recent; otherwise it is just\n       a stale post-market close and we must not pretend it is an overnight quote. */\n    sess = 'closed';\n  }\n\n  /* v7 FRESHNESS FIX -- this was the bug that made the app show 15-minute-old prices\n     while the header claimed the data was live. Yahoo's 1-minute bar array lags\n     meta.regularMarketPrice, routinely by 10-15 minutes, and the old code always read\n     the last bar. meta is the freshest field in the payload, so prefer it whenever its\n     timestamp is at least as new as the newest bar. Never do this in pre/post/overnight:\n     there meta.regularMarketPrice is the STALE regular close while the bars carry the\n     live extended-hours print, so overriding would make things worse, not better. */\n  var src = 'bar';\n  if (sess === 'regular' && reg > 0 && regTs >= lastTs) { last = reg; lastTs = regTs; src = 'meta'; }\n  if (!last) { last = reg; lastTs = regTs; src = 'meta'; }\n  if (!last) return null;\n  return {p:last, rp:reg, prev:prev, sess:sess, ts:lastTs, src:src, age:(nowS - lastTs)};\n}\n\n/* Diagnostic: shows exactly what Yahoo returns for one symbol, with the newest bars\n   labelled in both US Eastern and Taipei time. Use it to confirm whether overnight\n   (Blue Ocean) bars are present: ?action=diag&sym=TSLA */\nfunction getDiag(sym, mkt) {\n  try {\n    var yhSym = (mkt === 'tw' && sym.indexOf('.') < 0) ? (sym + '.TW') : sym;\n    var url = 'https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(yhSym) + '?includePrePost=true&interval=1m&range=1d';\n    var ua = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';\n    var resp = UrlFetchApp.fetch(url, {muteHttpExceptions:true, headers:{'User-Agent': ua}});\n    var code = resp.getResponseCode();\n    if (code !== 200) return jsonOut({ok:false, http:code});\n    var txt = resp.getContentText();\n    var body = JSON.parse(txt);\n    var r = body && body.chart && body.chart.result && body.chart.result[0];\n    if (!r) return jsonOut({ok:false, e:'no result'});\n    var meta = r.meta || {}, ts = r.timestamp || [];\n    var q = r.indicators && r.indicators.quote && r.indicators.quote[0];\n    var closes = (q && q.close) || [];\n    var tail = [];\n    for (var i = closes.length - 1; i >= 0 && tail.length < 10; i--) {\n      if (closes[i] == null) continue;\n      var d = new Date(ts[i] * 1000);\n      tail.push({\n        et: Utilities.formatDate(d, 'America/New_York', 'MM-dd HH:mm'),\n        tw: Utilities.formatDate(d, 'Asia/Taipei', 'MM-dd HH:mm'),\n        p: closes[i]\n      });\n    }\n    var cp = meta.currentTradingPeriod || {};\n    function per(x) {\n      if (!x) return '-';\n      return Utilities.formatDate(new Date(x.start*1000), 'Asia/Taipei', 'MM-dd HH:mm')\n        + ' ~ ' + Utilities.formatDate(new Date(x.end*1000), 'Asia/Taipei', 'MM-dd HH:mm') + ' (TW)';\n    }\n    var now = new Date();\n    return jsonOut({\n      ok: true,\n      symbol: yhSym,\n      nowTW: Utilities.formatDate(now, 'Asia/Taipei', 'MM-dd HH:mm'),\n      nowET: Utilities.formatDate(now, 'America/New_York', 'MM-dd HH:mm'),\n      regularMarketPrice: meta.regularMarketPrice,\n      chartPreviousClose: meta.chartPreviousClose,\n      periods: {pre: per(cp.pre), regular: per(cp.regular), post: per(cp.post)},\n      totalBars: closes.length,\n      newestBars: tail,\n      parsed: parseChart(txt)\n    });\n  } catch(err) { return jsonOut({ok:false, e:err.message}); }\n}\n\n/* --- Yahoo v7 quote probe ---\n   The chart endpoint carries no Blue Ocean overnight bars, but yahoo.com itself shows an\n   Overnight price, so the data may sit on the quote endpoint instead. That endpoint needs\n   a cookie + crumb. This probe fetches it and dumps the field names so we can see whether an\n   overnight field actually exists, before wiring anything into the live price path.\n   Usage: ?action=probe&sym=TSLA */\nvar YH_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';\n\nfunction yahooAuth() {\n  var cache = CacheService.getScriptCache();\n  var cr = cache.get('yh_crumb'), ck = cache.get('yh_cookie');\n  if (cr && ck) return {crumb: cr, cookie: ck};\n  var r1 = UrlFetchApp.fetch('https://fc.yahoo.com', {muteHttpExceptions:true, followRedirects:false, headers:{'User-Agent': YH_UA}});\n  var h = r1.getAllHeaders();\n  var sc = h['Set-Cookie'] || h['set-cookie'];\n  if (!sc) return null;\n  if (Array.isArray(sc)) sc = sc[0];\n  var cookie = String(sc).split(';')[0];\n  var r2 = UrlFetchApp.fetch('https://query1.finance.yahoo.com/v1/test/getcrumb', {muteHttpExceptions:true, headers:{'User-Agent': YH_UA, 'Cookie': cookie}});\n  if (r2.getResponseCode() !== 200) return null;\n  var crumb = r2.getContentText().replace(/\\s/g, '');\n  if (!crumb || crumb.length > 40) return null;\n  cache.put('yh_crumb', crumb, 3600);\n  cache.put('yh_cookie', cookie, 3600);\n  return {crumb: crumb, cookie: cookie};\n}\n\nfunction getProbe(sym) {\n  try {\n    sym = sym || 'TSLA';\n    var a = yahooAuth();\n    if (!a) return jsonOut({ok:false, step:'auth', e:'could not obtain cookie/crumb'});\n    var url = 'https://query1.finance.yahoo.com/v7/finance/quote?overnightPrice=true&symbols=' + encodeURIComponent(sym) + '&crumb=' + encodeURIComponent(a.crumb);\n    var r = UrlFetchApp.fetch(url, {muteHttpExceptions:true, headers:{'User-Agent': YH_UA, 'Cookie': a.cookie}});\n    var code = r.getResponseCode();\n    var txt = r.getContentText();\n    if (code !== 200) return jsonOut({ok:false, step:'quote', http:code, body:txt.substring(0, 400)});\n    var body = JSON.parse(txt);\n    var q = body && body.quoteResponse && body.quoteResponse.result && body.quoteResponse.result[0];\n    if (!q) return jsonOut({ok:false, step:'parse', body:txt.substring(0, 400)});\n    var keys = [], matched = {};\n    for (var k in q) {\n      keys.push(k);\n      if (/night|pre|post|extend/i.test(k)) matched[k] = q[k];\n    }\n    keys.sort();\n    var now = new Date();\n    return jsonOut({\n      ok: true,\n      symbol: sym,\n      nowTW: Utilities.formatDate(now, 'Asia/Taipei', 'MM-dd HH:mm'),\n      nowET: Utilities.formatDate(now, 'America/New_York', 'MM-dd HH:mm'),\n      marketState: q.marketState,\n      regularMarketPrice: q.regularMarketPrice,\n      regularMarketPreviousClose: q.regularMarketPreviousClose,\n      sessionFields: matched,\n      allKeys: keys\n    });\n  } catch(err) { return jsonOut({ok:false, e:err.message}); }\n}\n\nfunction jsonOut(obj) {\n  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);\n}\n"+"\n"+mergeCore.toString()+"\n";
+  return "var SHEET_NAME = 'Data';\nvar GAS_VERSION = 'v14.3';\n\nfunction doGet(e) {\n  var action = (e.parameter.action || '').toString();\n  if (action === 'ping') return jsonOut({ok:true, msg:'pong', version:GAS_VERSION});\n  if (action === 'read') return readData();\n  if (action === 'twprice') return getTWPrice(e.parameter.sym);\n  if (action === 'ytd') return getYtd(e.parameter.sym, e.parameter.mkt, e.parameter.year);\n  if (action === 'quotes') return getQuotes(e.parameter.syms, e.parameter.mkt, e.parameter.night === '1');\n  if (action === 'diag') return getDiag(e.parameter.sym, e.parameter.mkt);\n  if (action === 'probe') return getProbe(e.parameter.sym);\n  if (action === 'bench') return getBench(e.parameter.sym, e.parameter.from);\n  return jsonOut({ok:false});\n}\n\nfunction doPost(e) {\n  var lock = LockService.getScriptLock();\n  try { lock.waitLock(25000); } catch (le) { return jsonOut({ok:false, e:'雲端忙碌中，請稍後再試'}); }\n  try {\n    var d = JSON.parse(e.postData.contents);\n    var sh = dataSheet();\n    var R = readColsN(sh), cur = R.s;\n    var curTr = pj(cur[0], []);\n    if (curTr === null) return jsonOut({ok:false, e:'雲端交易資料無法解析，已中止寫入以免覆蓋'});\n    var A = {tr: curTr, pr: pj(cur[1], {}) || {}, hist: pj(cur[2], []) || [], del: pj(cur[3], {}) || {}};\n    var B = {tr: pj(d.trades, []) || [], pr: pj(d.prices, {}) || {}, hist: pj(d.history, []) || [], del: pj(d.del, {}) || {}};\n    var M = mergeCore(A, B);\n    var out = [JSON.stringify(M.tr), JSON.stringify(M.pr), JSON.stringify(M.hist), JSON.stringify(M.del)];\n    /* v12: only columns whose content changed are written, and history only when something other\n       than today's snapshot changed (or today has no row yet) -- about once a day. Rewriting all\n       four columns on every sync is what made the old spreadsheet slow to open. */\n    var skip = {};\n    if (sameHistoryButToday(A.hist, M.hist, syncDay(d.today))) skip[2] = 1;\n    var wrote = writeChanged(sh, out, cur, R.n, skip);\n    return jsonOut({ok:true, merged:true, version:GAS_VERSION, wrote:wrote, n:M.tr.length, trades:out[0], prices:out[1], history:out[2], del:out[3]});\n  } catch(err) { return jsonOut({ok:false, e:err.message}); }\n  finally { lock.releaseLock(); }\n}\n\n/* Storage: column A = trades, B = prices, C = history, D = deletions. Each value is split\n   into 40k-char chunks down the column (a Sheets cell holds at most 50k), every chunk\n   prefixed with ~ so Sheets never reads one as a number, date or formula. The old\n   single-cell layout (A1/B1/C1) reads back unchanged. */\nfunction dataSheet() {\n  var ss = SpreadsheetApp.getActiveSpreadsheet();\n  return ss.getSheetByName(SHEET_NAME) || ss.insertSheet(SHEET_NAME);\n}\nfunction pj(v, f) {\n  if (v === undefined || v === null || v === '') return f;\n  if (typeof v !== 'string') return v;\n  try { return JSON.parse(v); } catch (x) { return null; }\n}\nfunction readColsN(sh) {\n  var out = ['', '', '', ''], n = [0, 0, 0, 0];\n  if (!sh) return {s: out, n: n};\n  var lr = sh.getLastRow();\n  if (lr < 1) return {s: out, n: n};\n  var v = sh.getRange(1, 1, lr, 4).getValues();\n  for (var c = 0; c < 4; c++) {\n    var acc = '';\n    for (var r = 0; r < v.length; r++) {\n      var x = v[r][c];\n      if (x === '' || x === null) break;\n      x = String(x);\n      if (x.charAt(0) === '~') x = x.substring(1);\n      acc += x;\n      n[c] = r + 1;\n    }\n    out[c] = acc;\n  }\n  return {s: out, n: n};\n}\nfunction readCols(sh) { return readColsN(sh).s; }\n/* Writes only the columns whose text differs from what is stored, each split into 40k-char\n   chunks down its own column (a cell holds at most 50k), every chunk prefixed with ~ so Sheets\n   never reads it as a number, date or formula. Rows a shorter column no longer uses are cleared\n   in that column only. Nothing changed = nothing written. Returns the letters written, e.g. \"AB\". */\nfunction writeChanged(sh, cols, old, oldN, skip) {\n  var CH = 40000, wrote = '', c, i;\n  for (c = 0; c < cols.length; c++) {\n    if (skip[c] || String(cols[c]) === String(old[c])) continue;\n    var str = String(cols[c]), p = [];\n    for (i = 0; i < str.length; i += CH) p.push(['~' + str.substring(i, i + CH)]);\n    if (!p.length) p.push(['~']);\n    sh.getRange(1, c + 1, p.length, 1).setValues(p);\n    if (oldN[c] > p.length) sh.getRange(p.length + 1, c + 1, oldN[c] - p.length, 1).clearContent();\n    wrote += 'ABCD'.charAt(c);\n  }\n  if (wrote) SpreadsheetApp.flush();\n  return wrote;\n}\n/* \"Today\" is the sending device's local date, the key its history rows use. Older pages\n   send none, so fall back to Taiwan's date rather than UTC, which is a day behind there\n   from 00:00 to 08:00. */\nfunction syncDay(day) {\n  day = String(day || '');\n  return /^\\d{4}-\\d{2}-\\d{2}$/.test(day) ? day : Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy-MM-dd');\n}\n/* true when the two histories differ at most in today's entry AND the stored one already has\n   today -- then the history column is left alone until something else in it changes. */\nfunction sameHistoryButToday(stored, merged, today) {\n  var a = {}, b = {}, has = false, i, k;\n  for (i = 0; i < stored.length; i++) { var x = stored[i]; if (!x || !x.d) continue; if (x.d === today) has = true; else a[x.d] = JSON.stringify(x); }\n  if (!has) return false;\n  for (i = 0; i < merged.length; i++) { var y = merged[i]; if (y && y.d && y.d !== today) b[y.d] = JSON.stringify(y); }\n  for (k in a) if (a[k] !== b[k]) return false;\n  for (k in b) if (a[k] !== b[k]) return false;\n  return true;\n}\n\nfunction readData() {\n  try {\n    var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_NAME);\n    if (!sh) return jsonOut({ok:true, empty:true, version:GAS_VERSION, trades:'[]', prices:'{}', history:'[]', del:'{}'});\n    var c = readCols(sh);\n    return jsonOut({ok:true, version:GAS_VERSION, trades:c[0] || '[]', prices:c[1] || '{}', history:c[2] || '[]', del:c[3] || '{}'});\n  } catch(err) { return jsonOut({ok:false,e:err.message}); }\n}\n\n/* One request asks for both the listed (tse_) and the OTC/TPEx (otc_) board; only the\n   board that trades the code answers with a quote. \"z\" is \"-\" while no trade has printed in\n   the current snapshot: price then falls back to yesterday's close and traded is false, so\n   the page can keep an earlier trade price from today. ts is the quote time (tlong). */\nfunction getTWPrice(sym) {\n  try {\n    sym = String(sym || '').toUpperCase();\n    if (!/^\\d{4,6}[A-Z]?$/.test(sym)) return jsonOut({ok:false,price:0});\n    var url = 'https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=tse_' + sym + '.tw%7Cotc_' + sym + '.tw';\n    var resp = UrlFetchApp.fetch(url, {muteHttpExceptions:true});\n    if (resp.getResponseCode() !== 200) return jsonOut({ok:false,price:0,http:resp.getResponseCode()});\n    var r = JSON.parse(resp.getContentText()), list = r.msgArray || [];\n    for (var i = 0; i < list.length; i++) {\n      var d = list[i], z = parseFloat(d.z), y = parseFloat(d.y) || 0, traded = z > 0;\n      if (traded || y > 0) return jsonOut({ok:true,price:traded ? z : y,yesterday:y,traded:traded,\n        ts:Math.floor((+d.tlong || 0) / 1000),board:d.ex || ''});\n    }\n    return jsonOut({ok:true,price:0,yesterday:0});\n  } catch(err) { return jsonOut({ok:false,price:0}); }\n}\n/* Yahoo codes to try: listed Taiwan shares end in .TW, OTC/TPEx ones in .TWO. */\nfunction yahooSyms(sym, mkt) {\n  return (mkt === 'tw' && sym.indexOf('.') < 0) ? [sym + '.TW', sym + '.TWO'] : [sym];\n}\n\n/* YTD baseline = previous year's LAST trading day CLOSE price.\n   v6: removed Stooq (was hanging GAS via UrlFetchApp). Now Yahoo first, TWSE backup.\n   Each branch wrapped in independent try-catch so one slow source can't kill the others. */\nfunction getYtd(sym, mkt, year) {\n  var y = parseInt(year) || (new Date()).getFullYear();\n  var prevY = y - 1;\n  var tried = [];\n\n  // ---------- 1. Yahoo Finance (US as is; TW tries .TW, then .TWO for OTC) ----------\n  var yhList = yahooSyms(sym, mkt);\n  for (var yi = 0; yi < yhList.length; yi++) try {\n    var yhSym = yhList[yi];\n    var p1 = Math.floor(Date.UTC(prevY, 11, 20) / 1000);\n    var p2 = Math.floor(Date.UTC(y, 0, 5) / 1000);\n    var yurl = 'https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(yhSym)\n      + '?period1=' + p1 + '&period2=' + p2 + '&interval=1d';\n    var opts = {\n      muteHttpExceptions: true,\n      headers: {'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'}\n    };\n    var yresp = UrlFetchApp.fetch(yurl, opts);\n    var ycode = yresp.getResponseCode();\n    if (ycode === 200) {\n      var body = JSON.parse(yresp.getContentText());\n      var result = body && body.chart && body.chart.result && body.chart.result[0];\n      var ts = result && result.timestamp;\n      var quote = result && result.indicators && result.indicators.quote && result.indicators.quote[0];\n      var closes = quote && quote.close;\n      var cutoff = Math.floor(Date.UTC(y, 0, 1) / 1000);\n      var bestPrice = 0, bestTs = 0;\n      if (ts && closes) {\n        for (var i = 0; i < ts.length; i++) {\n          if (ts[i] < cutoff && closes[i] != null && closes[i] > 0) {\n            if (ts[i] > bestTs) { bestTs = ts[i]; bestPrice = closes[i]; }\n          }\n        }\n      }\n      if (bestPrice > 0) {\n        var dateStr = new Date(bestTs * 1000).toISOString().substring(0, 10);\n        return jsonOut({ok:true, price:bestPrice, source:'yahoo', baselineDate:dateStr, ticker:yhSym, tried:tried});\n      }\n      tried.push({src:'yahoo '+yhSym, reason:'no close before Jan 1'});\n    } else {\n      tried.push({src:'yahoo '+yhSym, reason:'http '+ycode});\n    }\n  } catch(err) { tried.push({src:'yahoo '+yhSym, reason:'err: '+err.message}); }\n\n  // ---------- 2. TWSE STOCK_DAY (TW only) ----------\n  if (mkt === 'tw' && /^\\d{4,6}[A-Z]?$/i.test(String(sym))) {\n    try {\n      var turl = 'https://www.twse.com.tw/exchangeReport/STOCK_DAY?response=json&date=' + prevY + '1201&stockNo=' + encodeURIComponent(sym);\n      var tresp = UrlFetchApp.fetch(turl, {muteHttpExceptions:true});\n      var tcode = tresp.getResponseCode();\n      if (tcode === 200) {\n        var r = JSON.parse(tresp.getContentText());\n        if (r.stat === 'OK' && r.data && r.data.length) {\n          var lastRow = r.data[r.data.length - 1];\n          var closeP = parseFloat(String(lastRow[6]).replace(/,/g,''));\n          if (closeP > 0) return jsonOut({ok:true, price:closeP, source:'twse', baselineDate:String(lastRow[0]), ticker:sym, tried:tried});\n        }\n        tried.push({src:'twse', reason:'no data: '+(r.stat||'unknown')});\n      } else {\n        tried.push({src:'twse', reason:'http '+tcode});\n      }\n    } catch(err) { tried.push({src:'twse', reason:'err: '+err.message}); }\n  }\n\n  return jsonOut({ok:false, price:0, tried:tried});\n}\n\n/* v14.2: daily closes of one index fund, dividends included (adjusted close), for the\n   performance card. US and Taiwan symbols are accepted. */\nfunction getBench(sym, from) {\n  /* v14.3: any US symbol or index, or a Taiwan code with .TW / .TWO */\n  if (!/^(\\d{4,6}[A-Z]?\\.TWO?|\\^?[A-Z][A-Z0-9]{0,9}(-[A-Z]{1,3})?)$/.test(String(sym))) return jsonOut({ok:false, e:'unknown benchmark'});\n  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(String(from)) || isNaN(Date.parse(from))) return jsonOut({ok:false, e:'bad date'});\n  try {\n    var p1 = Math.floor(Date.parse(from) / 1000) - 15 * 86400, p2 = Math.floor(Date.now() / 1000) + 86400;\n    var r = UrlFetchApp.fetch('https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(sym)\n      + '?period1=' + p1 + '&period2=' + p2 + '&interval=1d&events=div%2Csplit', {\n      muteHttpExceptions: true,\n      headers: {'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'}\n    });\n    if (r.getResponseCode() !== 200) return jsonOut({ok:false, e:'http ' + r.getResponseCode()});\n    var x = JSON.parse(r.getContentText()).chart.result[0], ind = x.indicators;\n    var closes = ind.adjclose && ind.adjclose[0] && ind.adjclose[0].adjclose;\n    var off = (x.meta && x.meta.gmtoffset) || 0, rows = [];\n    if (!closes) return jsonOut({ok:false, e:'no adjusted close'});\n    for (var i = 0; i < x.timestamp.length; i++) {\n      if (closes[i] > 0) rows.push([new Date((x.timestamp[i] + off) * 1000).toISOString().slice(0, 10), Math.round(closes[i] * 10000) / 10000]);\n    }\n    return jsonOut({ok:rows.length > 0, sym:sym, rows:rows});\n  } catch (err) { return jsonOut({ok:false, e:err.message}); }\n}\n\n/* Batch live quotes incl. pre-market / post-market, via Yahoo chart API.\n   fetchAll() runs every symbol in parallel so one client request covers the whole portfolio. */\nfunction getQuotes(syms, mkt, night) {\n  try {\n    var list = String(syms || '').split(',');\n    var reqs = [], names = [];\n    var ua = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';\n    for (var i = 0; i < list.length; i++) {\n      var s = String(list[i]).replace(/\\s/g, '');\n      if (!s) continue;\n      var yhSym = (mkt === 'tw' && s.indexOf('.') < 0) ? (s + '.TW') : s;\n      reqs.push({\n        url: 'https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(yhSym) + '?includePrePost=true&interval=1m&range=1d',\n        muteHttpExceptions: true,\n        headers: {'User-Agent': ua}\n      });\n      names.push(s);\n    }\n    if (!reqs.length) return jsonOut({ok:true, q:{}});\n    var resps = UrlFetchApp.fetchAll(reqs);\n    var out = {};\n    for (var j = 0; j < resps.length; j++) {\n      try {\n        if (resps[j].getResponseCode() !== 200) continue;\n        var parsed = parseChart(resps[j].getContentText());\n        if (parsed) out[names[j]] = parsed;\n      } catch (e2) {}\n    }\n    if (night) addNightPrices(names, out);\n    return jsonOut({ok:true, q:out});\n  } catch(err) { return jsonOut({ok:false, e:err.message}); }\n}\n\n/* Only the explicitly timestamped overnight trade is eligible. A missing\n   overnight field leaves the chart result intact. Credentials here are Yahoo's\n   anonymous visitor session, shared with the existing Yahoo diagnostic. */\nfunction addNightPrices(names, out) {\n  var now = new Date(), time = Utilities.formatDate(now, 'America/New_York', 'HH:mm:ss').split(':');\n  var hours = +time[0], seconds = hours * 3600 + (+time[1]) * 60 + (+time[2]);\n  var weekday = +Utilities.formatDate(now, 'America/New_York', 'u');\n  if (!(hours >= 20 && (weekday === 7 || weekday <= 4)) && !(hours < 4 && weekday <= 5)) return;\n  var start = Math.floor(now.getTime() / 1000) - (seconds + 4 * 3600) % 86400;\n  var eligible = names.filter(function(s){return /^[A-Z][A-Z0-9.-]*$/.test(s);});\n  if (!eligible.length) return;\n  try {\n    var auth = yahooAuth();\n    if (!auth) return;\n    for (var i = 0; i < eligible.length; i += 75) {\n      var group = eligible.slice(i, i + 75);\n      var url = 'https://query1.finance.yahoo.com/v7/finance/quote?overnightPrice=true&symbols='\n        + encodeURIComponent(group.join(',')) + '&crumb=' + encodeURIComponent(auth.crumb);\n      var response = UrlFetchApp.fetch(url, {muteHttpExceptions:true,headers:{'User-Agent':YH_UA,'Cookie':auth.cookie}});\n      if (response.getResponseCode() === 401 || response.getResponseCode() === 403) {\n        CacheService.getScriptCache().removeAll(['yh_crumb','yh_cookie']);\n        return;\n      }\n      if (response.getResponseCode() !== 200) continue;\n      var data = JSON.parse(response.getContentText()).quoteResponse;\n      (data && data.result || []).forEach(function(q) {\n        var price = +q.overnightMarketPrice, ts = +q.overnightMarketTime, now = Date.now();\n        if (group.indexOf(q.symbol) < 0 || !(price > 0 && isFinite(price) && ts > 0) ||\n            ts < start || ts * 1000 > now) return;\n        var old = out[q.symbol];\n        if (old && old.ts > ts) return;\n        out[q.symbol] = {p:price,ts:ts,sess:'overnight',src:'y-night',\n          prev:q.regularMarketPrice || null,rp:q.regularMarketPrice || null,delay:+q.exchangeDataDelayedBy || 0};\n      });\n    }\n  } catch (err) { /* Fall back to chart quotes if the optional feed is unavailable. */ }\n}\n\nfunction parseChart(txt) {\n  var body = JSON.parse(txt);\n  var r = body && body.chart && body.chart.result && body.chart.result[0];\n  if (!r) return null;\n  var meta = r.meta || {};\n  var ts = r.timestamp || [];\n  var q = r.indicators && r.indicators.quote && r.indicators.quote[0];\n  var closes = (q && q.close) || [];\n  var last = 0, lastTs = 0;\n  for (var i = closes.length - 1; i >= 0; i--) {\n    if (closes[i] != null && closes[i] > 0) { last = closes[i]; lastTs = ts[i] || 0; break; }\n  }\n  var reg = meta.regularMarketPrice || 0;\n  var regTs = meta.regularMarketTime || 0;\n  var prev = meta.chartPreviousClose || meta.previousClose || 0;\n  var sess = 'closed';\n  var cp = meta.currentTradingPeriod || {};\n  var nowS = Math.floor(new Date().getTime() / 1000);\n  if (cp.pre && nowS >= cp.pre.start && nowS < cp.pre.end) sess = 'pre';\n  else if (cp.regular && nowS >= cp.regular.start && nowS < cp.regular.end) sess = 'regular';\n  else if (cp.post && nowS >= cp.post.start && nowS < cp.post.end) sess = 'post';\n  else if (cp.pre && cp.post) {\n    /* Outside pre/regular/post = the 8pm-4am ET overnight window (Blue Ocean ATS).\n       Only call it live if the newest bar is genuinely recent; otherwise it is just\n       a stale post-market close and we must not pretend it is an overnight quote. */\n    sess = 'closed';\n  }\n\n  /* v7 FRESHNESS FIX -- this was the bug that made the app show 15-minute-old prices\n     while the header claimed the data was live. Yahoo's 1-minute bar array lags\n     meta.regularMarketPrice, routinely by 10-15 minutes, and the old code always read\n     the last bar. meta is the freshest field in the payload, so prefer it whenever its\n     timestamp is at least as new as the newest bar. Never do this in pre/post/overnight:\n     there meta.regularMarketPrice is the STALE regular close while the bars carry the\n     live extended-hours print, so overriding would make things worse, not better. */\n  var src = 'bar';\n  if (sess === 'regular' && reg > 0 && regTs >= lastTs) { last = reg; lastTs = regTs; src = 'meta'; }\n  if (!last) { last = reg; lastTs = regTs; src = 'meta'; }\n  if (!last) return null;\n  return {p:last, rp:reg, prev:prev, sess:sess, ts:lastTs, src:src, age:(nowS - lastTs)};\n}\n\n/* Diagnostic: shows exactly what Yahoo returns for one symbol, with the newest bars\n   labelled in both US Eastern and Taipei time. Use it to confirm whether overnight\n   (Blue Ocean) bars are present: ?action=diag&sym=TSLA */\nfunction getDiag(sym, mkt) {\n  try {\n    var yhSym = (mkt === 'tw' && sym.indexOf('.') < 0) ? (sym + '.TW') : sym;\n    var url = 'https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(yhSym) + '?includePrePost=true&interval=1m&range=1d';\n    var ua = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';\n    var resp = UrlFetchApp.fetch(url, {muteHttpExceptions:true, headers:{'User-Agent': ua}});\n    var code = resp.getResponseCode();\n    if (code !== 200) return jsonOut({ok:false, http:code});\n    var txt = resp.getContentText();\n    var body = JSON.parse(txt);\n    var r = body && body.chart && body.chart.result && body.chart.result[0];\n    if (!r) return jsonOut({ok:false, e:'no result'});\n    var meta = r.meta || {}, ts = r.timestamp || [];\n    var q = r.indicators && r.indicators.quote && r.indicators.quote[0];\n    var closes = (q && q.close) || [];\n    var tail = [];\n    for (var i = closes.length - 1; i >= 0 && tail.length < 10; i--) {\n      if (closes[i] == null) continue;\n      var d = new Date(ts[i] * 1000);\n      tail.push({\n        et: Utilities.formatDate(d, 'America/New_York', 'MM-dd HH:mm'),\n        tw: Utilities.formatDate(d, 'Asia/Taipei', 'MM-dd HH:mm'),\n        p: closes[i]\n      });\n    }\n    var cp = meta.currentTradingPeriod || {};\n    function per(x) {\n      if (!x) return '-';\n      return Utilities.formatDate(new Date(x.start*1000), 'Asia/Taipei', 'MM-dd HH:mm')\n        + ' ~ ' + Utilities.formatDate(new Date(x.end*1000), 'Asia/Taipei', 'MM-dd HH:mm') + ' (TW)';\n    }\n    var now = new Date();\n    return jsonOut({\n      ok: true,\n      symbol: yhSym,\n      nowTW: Utilities.formatDate(now, 'Asia/Taipei', 'MM-dd HH:mm'),\n      nowET: Utilities.formatDate(now, 'America/New_York', 'MM-dd HH:mm'),\n      regularMarketPrice: meta.regularMarketPrice,\n      chartPreviousClose: meta.chartPreviousClose,\n      periods: {pre: per(cp.pre), regular: per(cp.regular), post: per(cp.post)},\n      totalBars: closes.length,\n      newestBars: tail,\n      parsed: parseChart(txt)\n    });\n  } catch(err) { return jsonOut({ok:false, e:err.message}); }\n}\n\n/* --- Yahoo v7 quote probe ---\n   The chart endpoint carries no Blue Ocean overnight bars, but yahoo.com itself shows an\n   Overnight price, so the data may sit on the quote endpoint instead. That endpoint needs\n   a cookie + crumb. This probe fetches it and dumps the field names so we can see whether an\n   overnight field actually exists, before wiring anything into the live price path.\n   Usage: ?action=probe&sym=TSLA */\nvar YH_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';\n\nfunction yahooAuth() {\n  var cache = CacheService.getScriptCache();\n  var cr = cache.get('yh_crumb'), ck = cache.get('yh_cookie');\n  if (cr && ck) return {crumb: cr, cookie: ck};\n  var r1 = UrlFetchApp.fetch('https://fc.yahoo.com', {muteHttpExceptions:true, followRedirects:false, headers:{'User-Agent': YH_UA}});\n  var h = r1.getAllHeaders();\n  var sc = h['Set-Cookie'] || h['set-cookie'];\n  if (!sc) return null;\n  if (Array.isArray(sc)) sc = sc[0];\n  var cookie = String(sc).split(';')[0];\n  var r2 = UrlFetchApp.fetch('https://query1.finance.yahoo.com/v1/test/getcrumb', {muteHttpExceptions:true, headers:{'User-Agent': YH_UA, 'Cookie': cookie}});\n  if (r2.getResponseCode() !== 200) return null;\n  var crumb = r2.getContentText().replace(/\\s/g, '');\n  if (!crumb || crumb.length > 40) return null;\n  cache.put('yh_crumb', crumb, 3600);\n  cache.put('yh_cookie', cookie, 3600);\n  return {crumb: crumb, cookie: cookie};\n}\n\nfunction getProbe(sym) {\n  try {\n    sym = sym || 'TSLA';\n    var a = yahooAuth();\n    if (!a) return jsonOut({ok:false, step:'auth', e:'could not obtain cookie/crumb'});\n    var url = 'https://query1.finance.yahoo.com/v7/finance/quote?overnightPrice=true&symbols=' + encodeURIComponent(sym) + '&crumb=' + encodeURIComponent(a.crumb);\n    var r = UrlFetchApp.fetch(url, {muteHttpExceptions:true, headers:{'User-Agent': YH_UA, 'Cookie': a.cookie}});\n    var code = r.getResponseCode();\n    var txt = r.getContentText();\n    if (code !== 200) return jsonOut({ok:false, step:'quote', http:code, body:txt.substring(0, 400)});\n    var body = JSON.parse(txt);\n    var q = body && body.quoteResponse && body.quoteResponse.result && body.quoteResponse.result[0];\n    if (!q) return jsonOut({ok:false, step:'parse', body:txt.substring(0, 400)});\n    var keys = [], matched = {};\n    for (var k in q) {\n      keys.push(k);\n      if (/night|pre|post|extend/i.test(k)) matched[k] = q[k];\n    }\n    keys.sort();\n    var now = new Date();\n    return jsonOut({\n      ok: true,\n      symbol: sym,\n      nowTW: Utilities.formatDate(now, 'Asia/Taipei', 'MM-dd HH:mm'),\n      nowET: Utilities.formatDate(now, 'America/New_York', 'MM-dd HH:mm'),\n      marketState: q.marketState,\n      regularMarketPrice: q.regularMarketPrice,\n      regularMarketPreviousClose: q.regularMarketPreviousClose,\n      sessionFields: matched,\n      allKeys: keys\n    });\n  } catch(err) { return jsonOut({ok:false, e:err.message}); }\n}\n\nfunction jsonOut(obj) {\n  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);\n}\n"+"\n"+mergeCore.toString()+"\n";
 }
 function copyGAS(){var code=gasCode();if(navigator.clipboard){navigator.clipboard.writeText(code).then(function(){toast("已複製程式碼 ✓")}).catch(function(){fallbackCopy(code)})}else fallbackCopy(code)}
 function fallbackCopy(t){var a=document.createElement("textarea");a.value=t;a.style.position="absolute";a.style.left="-9999px";document.body.appendChild(a);a.select();try{document.execCommand("copy");toast("已複製程式碼 ✓")}catch(e){toast("複製失敗，請手動選取")}document.body.removeChild(a)}
@@ -3910,11 +4133,11 @@ function renderChart(data,w,ht){
     var firstIdx=data[0].twr,lastIdx=data[data.length-1].twr;
     chg=lastIdx-firstIdx; /* index point change */
     chgP=firstIdx>0?((lastIdx-firstIdx)/firstIdx*100):0;
-    isUp=chg>=0;col=isUp?"#00FF88":"#FF5252";
+    isUp=chg>=0;col=isUp?"var(--up)":"var(--down)";
   } else {
     chg=last-first;
     if(view==="mv")chgP=Math.abs(first)>0.001?(chg/Math.abs(first)*100):0;
-    isUp=chg>=0;col=isUp?"#00FF88":"#FF5252";
+    isUp=chg>=0;col=isUp?"var(--up)":"var(--down)";
   }
   var fill=path+"L"+pts[pts.length-1].x.toFixed(1)+","+(pt+ch)+"L"+pts[0].x.toFixed(1)+","+(pt+ch)+"Z";
   CHART_DATA={pts:pts,data:data,pad:pad,pr:pr,pt:pt,pb:pb,cw:cw,ch:ch,w:w,ht:ht,col:col,D:D,view:view};
@@ -3923,11 +4146,11 @@ function renderChart(data,w,ht){
   if(view==="twr")fmtY=function(v){return(v>=0?"+":"")+fm(v)+"%"};
   else fmtY=function(v){return(v<0?"-":"")+D+fmK(Math.abs(v))};
   var zeroLine="";
-  if(view!=="mv"&&mn<0&&mx>0){var zy=pt+ch-((0-mn)/(mx-mn))*ch;zeroLine='<line x1="'+pad+'" y1="'+zy.toFixed(1)+'" x2="'+(pad+cw)+'" y2="'+zy.toFixed(1)+'" stroke="#3a3a3a" stroke-width="0.5" stroke-dasharray="3,3"/>'}
+  if(view!=="mv"&&mn<0&&mx>0){var zy=pt+ch-((0-mn)/(mx-mn))*ch;zeroLine='<line x1="'+pad+'" y1="'+zy.toFixed(1)+'" x2="'+(pad+cw)+'" y2="'+zy.toFixed(1)+'" stroke="var(--axis)" stroke-width="0.5" stroke-dasharray="3,3"/>'}
 
   var s='<svg id="chartSvg" width="100%" viewBox="0 0 '+w+' '+ht+'" preserveAspectRatio="xMidYMid meet" style="display:block">';
   s+='<defs><linearGradient id="cg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="'+col+'" stop-opacity="0.32"/><stop offset="100%" stop-color="'+col+'" stop-opacity="0.02"/></linearGradient></defs>';
-  for(var g=0;g<=3;g++){var gy=pt+(ch/3)*g;s+='<line x1="'+pad+'" y1="'+gy.toFixed(1)+'" x2="'+(pad+cw)+'" y2="'+gy.toFixed(1)+'" stroke="#1a1a1a" stroke-width="0.5"/>';var gv=mx-((mx-mn)/3)*g,lbl=(S.hide&&view!=="twr")?"•••":fmtY(gv);s+='<text x="'+(pad-4)+'" y="'+(gy+3.5).toFixed(1)+'" fill="#555" font-size="9" text-anchor="end">'+lbl+'</text>'}
+  for(var g=0;g<=3;g++){var gy=pt+(ch/3)*g;s+='<line x1="'+pad+'" y1="'+gy.toFixed(1)+'" x2="'+(pad+cw)+'" y2="'+gy.toFixed(1)+'" stroke="var(--grid)" stroke-width="0.5"/>';var gv=mx-((mx-mn)/3)*g,lbl=(S.hide&&view!=="twr")?"•••":fmtY(gv);s+='<text x="'+(pad-4)+'" y="'+(gy+3.5).toFixed(1)+'" fill="var(--axis)" font-size="9" text-anchor="end">'+lbl+'</text>'}
   s+=zeroLine;
   if(!gaps.size)s+='<path d="'+fill+'" fill="url(#cg)"/>';
   s+='<path d="'+path+'" fill="none" stroke="'+col+'" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>';
@@ -3935,9 +4158,9 @@ function renderChart(data,w,ht){
   s+='<circle cx="'+fl.x.toFixed(1)+'" cy="'+fl.y.toFixed(1)+'" r="3" fill="'+col+'"/>';
   s+='<circle cx="'+ll.x.toFixed(1)+'" cy="'+ll.y.toFixed(1)+'" r="3" fill="'+col+'"/>';
   s+='<circle cx="'+ll.x.toFixed(1)+'" cy="'+ll.y.toFixed(1)+'" r="6" fill="none" stroke="'+col+'" stroke-width="1" stroke-opacity="0.35"/>';
-  s+='<text x="'+fl.x.toFixed(1)+'" y="'+(pt+ch+14)+'" fill="#555" font-size="9" text-anchor="start">'+data[0].d.slice(5)+'</text>';
-  s+='<text x="'+ll.x.toFixed(1)+'" y="'+(pt+ch+14)+'" fill="#555" font-size="9" text-anchor="end">'+data[data.length-1].d.slice(5)+'</text>';
-  s+='<g id="chartHover" style="display:none;pointer-events:none"><line id="chartHoverLine" x1="0" y1="'+pt+'" x2="0" y2="'+(pt+ch)+'" stroke="'+col+'" stroke-width="1" stroke-dasharray="3,3" opacity="0.5"/><circle id="chartHoverDot" cx="0" cy="0" r="4.5" fill="'+col+'" stroke="#000" stroke-width="2"/></g>';
+  s+='<text x="'+fl.x.toFixed(1)+'" y="'+(pt+ch+14)+'" fill="var(--axis)" font-size="9" text-anchor="start">'+data[0].d.slice(5)+'</text>';
+  s+='<text x="'+ll.x.toFixed(1)+'" y="'+(pt+ch+14)+'" fill="var(--axis)" font-size="9" text-anchor="end">'+data[data.length-1].d.slice(5)+'</text>';
+  s+='<g id="chartHover" style="display:none;pointer-events:none"><line id="chartHoverLine" x1="0" y1="'+pt+'" x2="0" y2="'+(pt+ch)+'" stroke="'+col+'" stroke-width="1" stroke-dasharray="3,3" opacity="0.5"/><circle id="chartHoverDot" cx="0" cy="0" r="4.5" fill="'+col+'" stroke="var(--surface)" stroke-width="2"/></g>';
   s+='<rect id="chartOverlay" x="'+pad+'" y="'+pt+'" width="'+cw+'" height="'+ch+'" fill="transparent" style="cursor:crosshair"/>';
   s+='</svg>';
 
@@ -4030,7 +4253,7 @@ function renderDonut(slices,total,pending){
   for(var i=0;i<slices.length;i++){
     var pct=total>0?slices[i].v/total:0;if(pct<=0)continue;
     var angle=pct*Math.PI*2,endAngle=startAngle+angle,large=angle>Math.PI?1:0,col=colors[i%colors.length];
-    if(slices.length===1){s+='<circle cx="'+cx+'" cy="'+cy+'" r="'+R+'" fill="'+col+'"/><circle cx="'+cx+'" cy="'+cy+'" r="'+r+'" fill="#0a0a0a"/>'}
+    if(slices.length===1){s+='<circle cx="'+cx+'" cy="'+cy+'" r="'+R+'" fill="'+col+'"/><circle cx="'+cx+'" cy="'+cy+'" r="'+r+'" fill="var(--surface)"/>'}
     else{
       var gap=0.025,sa=startAngle+gap,ea=endAngle-gap;if(ea<=sa)ea=sa+0.01;
       var x1=cx+R*Math.cos(sa),y1=cy+R*Math.sin(sa),x2=cx+R*Math.cos(ea),y2=cy+R*Math.sin(ea);
@@ -4040,8 +4263,8 @@ function renderDonut(slices,total,pending){
     startAngle=endAngle;
   }
   var totalLabel=S.hide?"•••":dfmK(total);
-  s+='<text x="'+cx+'" y="'+(cy-2)+'" text-anchor="middle" fill="#fff" font-size="15" font-weight="700"'+(totalLabel.length>8?' textLength="71" lengthAdjust="spacingAndGlyphs"':'')+'>'+totalLabel+'</text>';
-  s+='<text x="'+cx+'" y="'+(cy+12)+'" text-anchor="middle" fill="#999" font-size="9">'+(pending.length?'已估市值':'股票總市值')+'</text>';
+  s+='<text x="'+cx+'" y="'+(cy-2)+'" text-anchor="middle" fill="var(--text)" font-size="15" font-weight="700"'+(totalLabel.length>8?' textLength="71" lengthAdjust="spacingAndGlyphs"':'')+'>'+totalLabel+'</text>';
+  s+='<text x="'+cx+'" y="'+(cy+12)+'" text-anchor="middle" fill="var(--muted)" font-size="9">'+(pending.length?'已估市值':'股票總市值')+'</text>';
   s+='</svg></div><div style="flex:1;min-width:0;font-size:11px">';
   for(var i=0;i<slices.length;i++){
     var pct=total>0?(slices[i].v/total*100):0,col=colors[i%colors.length];
@@ -4120,15 +4343,15 @@ function render(passive){try{
     var rP=pos.realized,priceUnit=pos.tp==="crypto"?"枚":"股";
     var st=S.tr.filter(function(t){return t.symbol===S.det}).sort(trCmp);
     var pAt=S.pr[S.det]?S.pr[S.det].at:null,f=tw?fmTW:fm,un=tw?"張":priceUnit,tColor=tickerColor(S.det);
-    h+='<div class="hdr"><button class="hib" style="width:auto;padding:0 8px;font-size:18px;color:var(--muted)" onclick="set({v:\'home\',det:null})">‹</button><div class="brand"><span class="brand-name">'+S.det+'</span></div><button class="hib" onclick="toggleHide()">'+(S.hide?"👁":"🙈")+'</button></div><div class="scr"><div class="cnt">';
-    h+='<div style="text-align:center;padding:14px 0 22px"><div style="width:64px;height:64px;border-radius:50%;background:'+tColor+'22;color:'+tColor+';display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:800;margin:0 auto 14px">'+S.det.charAt(0)+'</div><div style="font-size:28px;font-weight:700;letter-spacing:-0.5px">'+S.det+'</div>';
+    h+='<div class="hdr"><button class="hib" style="width:auto;padding:0 8px;font-size:18px;color:var(--muted)" onclick="set({v:\'home\',det:null})">‹</button><div class="brand"><span class="brand-name">'+S.det+'</span></div><button class="hib" onclick="toggleHide()">'+(S.hide?icon("hide","👁"):icon("shown","🙈"))+'</button></div><div class="scr"><div class="cnt">';
+    h+='<div style="text-align:center;padding:14px 0 22px"><div style="width:64px;height:64px;border-radius:50%;'+(S.skin==="classic"||S.skin==="night"?"background:"+tColor+"22;color:"+tColor:"background:var(--surface3);color:var(--text)")+';display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:800;margin:0 auto 14px">'+S.det.charAt(0)+'</div><div style="font-size:28px;font-weight:700;letter-spacing:-0.5px">'+S.det+'</div>';
     if(pos.cur==="JPY")h+='<div style="font-size:12px;color:var(--muted)">日本東京市場 · 日圓／股</div>';
     if(tw)h+='<div style="font-size:10px;color:var(--amber);margin-top:4px;font-weight:600;letter-spacing:0.5px">🇹🇼 台股 · 1張=1000股</div>';
-    h+='<div style="font-size:26px;color:#fff;margin-top:14px;font-weight:700;letter-spacing:-0.4px">'+H(currentValue!=null?ps+f(currentValue):"尚未設定報價")+'</div>';
+    h+='<div style="font-size:26px;color:var(--text);margin-top:14px;font-weight:700;letter-spacing:-0.4px">'+H(currentValue!=null?ps+f(currentValue):"尚未設定報價")+'</div>';
     if(rt!=null)h+='<div style="display:inline-block;margin-top:8px;padding:5px 14px;border-radius:10px;background:'+(rt>=0?"var(--up-soft2)":"var(--down-soft2)")+';font-size:13px;font-weight:700;color:'+pc+'">'+H((rt>=0?"▴ +":"▾ ")+fm(rt)+"%")+'</div>';
     h+='</div>';
     h+='<div style="display:flex;gap:10px;margin-bottom:10px"><button class="bp" style="padding:12px" onclick="quickTrade(\''+S.det+'\',\'buy\')">＋ 買入</button>';
-    if(primary)h+='<button class="bp" style="padding:12px;background:var(--down);color:#fff" onclick="quickTrade(\''+S.det+'\',\'sell\')">－ 賣出</button>';
+    if(primary)h+='<button class="bp" style="padding:12px;background:var(--down);color:var(--on-down)" onclick="quickTrade(\''+S.det+'\',\'sell\')">－ 賣出</button>';
     else h+='<button class="bs" onclick="openCathay(\''+S.det+'\')">修改國泰股數</button>';
     h+='</div>';
     h+='<div class="card" style="margin-bottom:10px"><div style="font-size:11px;font-weight:700;color:var(--muted);margin-bottom:8px;letter-spacing:0.5px">更新報價 ('+ps+'／'+priceUnit+')</div><div style="display:flex;gap:8px"><input type="number" step="any" inputmode="decimal" class="inp" style="flex:1" value="'+esc(S.pv)+'" oninput="S.pv=this.value" placeholder="'+(p||"輸入")+'"><button class="bp" style="flex:none;padding:10px 18px" onclick="savePr()">更新</button></div></div>';
@@ -4137,28 +4360,28 @@ function render(passive){try{
     var dayChg=p&&pcv?(p-pcv):null,dayPct=pcv&&pcv>0?((p-pcv)/pcv*100):null,dcCol=dayChg!=null?(dayChg>=0?"var(--up)":"var(--down)"):"var(--muted)";
     var prSess=liveSess(prData);
     var sN=(prSess&&prSess!=="regular")?sessName(prSess):"";
-    h+=sr("每"+priceUnit+"現價"+(sN?"（"+sN+"）":""),H(p?holdingPrice(p,pos.cur):"未設定"),"#fff");
+    h+=sr("每"+priceUnit+"現價"+(sN?"（"+sN+"）":""),H(p?holdingPrice(p,pos.cur):"未設定"),"var(--text)");
     if(prData&&prData.rp&&sN&&p){var exd=p-prData.rp,exc=exd>=0?"var(--up)":"var(--down)";
       h+=sr("盤中收盤",H(ps+fmP(prData.rp,tw)),"var(--muted)");
       h+=sr(sN+"變動",H((exd>=0?"+":"-")+ps+fmP(Math.abs(exd),tw)+" ("+(prData.rp>0?((exd/prData.rp*100>=0?"+":"")+fm(exd/prData.rp*100)):"—")+"%)"),exc)}
     if(pos.cur==="USD"&&pos.tp!=="crypto"&&overnightStart(Date.now()))h+=sr("夜盤行情",prData&&prData.src==="y-night"&&prData.qt*1000>=overnightStart(Date.now())?"Yahoo 夜盤成交"+(prData.delay?" · 來源延遲 "+prData.delay+" 分":""):"尚無本場夜盤價，顯示最後報價","var(--muted)");
     if(prData&&prData.qt)h+=sr("報價時間",new Date(prData.qt*1000).toLocaleString("zh-TW"),"var(--muted)");
-    h+=sr("數量",H(fmQ(holding.q)+" "+un+(tw?" ("+fmQ(holding.q*1000)+"股)":"")),"#fff");
+    h+=sr("數量",H(fmQ(holding.q)+" "+un+(tw?" ("+fmQ(holding.q*1000)+"股)":"")),"var(--text)");
     if(holding.cathay){
-      h+=sr("IBKR / 國泰",H(fmQ((primary?primary.q:0)*cathayUnits(holding))+" 股 / "+fmQ(holding.cathay.qty)+" 股"),"#fff");
-      if(Math.abs(holding.q-pos.q)>QE)h+=sr("成本與損益的成交股數",H(fmQ(pos.q*cathayUnits(pos))+" 股"),"#fff");
+      h+=sr("IBKR / 國泰",H(fmQ((primary?primary.q:0)*cathayUnits(holding))+" 股 / "+fmQ(holding.cathay.qty)+" 股"),"var(--text)");
+      if(Math.abs(holding.q-pos.q)>QE)h+=sr("成本與損益的成交股數",H(fmQ(pos.q*cathayUnits(pos))+" 股"),"var(--text)");
     }
     var tdR=computeTodayBreakdown(pf).map[S.det];if(tdR&&tdR.raw!=null)h+=sr("今日損益（含今天買賣）",H((tdR.raw>=0?"+":"-")+ps+f(Math.abs(tdR.raw))),tdR.raw>=0?"var(--up)":"var(--down)");
     if(dayChg!=null)h+=sr("今日漲跌",H((dayChg>=0?"+":"-")+ps+fmP(Math.abs(dayChg),tw)+" ("+(dayPct>=0?"+":"")+fm(dayPct)+"%)"),dcCol);
     h+=sr("當前市值",H(currentValue!=null?ps+f(currentValue):"待估值"),"var(--blue)");
-    h+=sr("每"+priceUnit+"持倉均價",holdingCostValue(pos,"basis"),"#fff")+sr("每"+priceUnit+"累計回本價",holdingCostValue(pos,"breakeven"),"#fff");
+    h+=sr("每"+priceUnit+"持倉均價",holdingCostValue(pos,"basis"),"var(--text)")+sr("每"+priceUnit+"累計回本價",holdingCostValue(pos,"breakeven"),"var(--text)");
     h+='<details class="cost-help"><summary>兩種成本怎麼算？</summary><p>持倉均價是剩餘買入總成本除以持有數量，含買入手續費。未指定批次的賣出按當時的持倉均價計算，各批依剩餘數量比例分攤。</p><p>累計回本價把同一標的歷次賣出的獲利從剩餘成本扣掉，虧損則加回，再除以剩餘'+(pos.tp==="crypto"?"枚數":"股數")+'。曾經賣光又買回時，前一次的賺賠也算在內。股息、期權、融資利息與未來賣出費用另計。</p>'+(pos.missingBuy?'<p>有賣出交易缺少對應的買入，可到「⋯ → 資料健檢」核對。</p>':'')+'</details>';
-    h+=sr("持倉總成本",H(ps+f(pos.c)),"#fff");
+    h+=sr("持倉總成本",H(ps+f(pos.c)),"var(--text)");
     if(pos.cur==="USD"&&pos.tp!=="crypto"){
       var strategy=S.strategyDefs.find(function(d){return d.base===pos.s||d.etfs.includes(pos.s)});
       if(strategy){
         if(strategy.base===pos.s){var groupReport=strategyReport(strategy,pf);
-          h+=sr(groupReport.otherOpen?"現股參考成本（策略已實現）":"現股策略回本價",strategyReference(groupReport),"#fff")}
+          h+=sr(groupReport.otherOpen?"現股參考成本（策略已實現）":"現股策略回本價",strategyReference(groupReport),"var(--text)")}
         h+='<div style="padding:0 12px"><button type="button" class="strategy-link" onclick="openStrategyView(\''+strategy.base+'\')">查看 '+esc(strategy.base)+' 策略明細</button></div>';
       }
     }
@@ -4168,7 +4391,7 @@ function render(passive){try{
     h+=sr("持倉未實現損益",H(u!=null?(u>=0?"+":"-")+ps+f(Math.abs(u)):"—"),pc)+sr("持倉報酬率",H(rt!=null?(rt>=0?"+":"")+fm(rt)+"%":"—"),pc);
     if(primary&&pos.tp!=="crypto")h+='<div class="sr"><span>IBKR 融資比例 '+H(fm(primary.c?100*primary.db/primary.c:0)+'%')+'</span><button class="asset-link" data-sym="'+esc(pos.s)+'" onclick="openFunding(this.dataset.sym)">調整融資比例</button></div>';
     var hdD=heldDays(pos.lots);
-    if(hdD!=null){h+=sr(pos.lots.length>1?"平均持有天數":"持有天數",fmDays(hdD),"#fff");
+    if(hdD!=null){h+=sr(pos.lots.length>1?"平均持有天數":"持有天數",fmDays(hdD),"var(--text)");
       var annD=(rt!=null&&hdD>=ANN_MIN_DAYS)?annualize(rt,hdD):null;
       if(annD!=null)h+=sr("年化報酬（估）",H((annD>=0?"+":"")+fm(annD)+"%"),annD>=0?"var(--up)":"var(--down)")}
     h+=sr("已實現損益",H(rP?(rP>=0?"+":"-")+ps+f(Math.abs(rP)):ps+"0"),rP>=0?"var(--up)":"var(--down)");
@@ -4181,7 +4404,7 @@ function render(passive){try{
       h+=sr("市場 YTD ("+ps+fmP(ytdBase,tw)+" 起)",H((marketYtd>=0?"+":"")+fm(marketYtd)+"%"),marketYtd>=0?"var(--up)":"var(--down)");
       h+=sr("選股眼光 (你 vs 市場)",H((alpha>=0?"+":"")+fm(alpha)+" pp 🎯"),alpha>=0?"var(--up)":"var(--down)");
     }
-    if(pAt)h+=sr("更新時間",new Date(pAt).toLocaleString("zh-TW"),"#fff");
+    if(pAt)h+=sr("更新時間",new Date(pAt).toLocaleString("zh-TW"),"var(--text)");
     h+='</div><div class="section-label">交易紀錄（點擊編輯）</div>';
     var mulD=tw?1000:1,remaining=new Map();
     pos.lots.forEach(function(b){
@@ -4239,8 +4462,8 @@ function render(passive){try{
       h+='<div style="font-size:28px;font-weight:700;color:'+ccol+';margin-top:14px;letter-spacing:-0.5px">'+H((cg?"+":"-")+ps+f(Math.abs(c.pnl)))+'</div>';
       h+='<div style="font-size:14px;color:'+ccol+';margin-top:4px;font-weight:600">'+cpct+'</div></div>';
       h+='<div class="card" style="padding:0;overflow:hidden;margin-bottom:10px">';
-      h+=sr("買入批次",H(fmQ(c.qty)+" "+un+" @ "+ps+fmP(c.price,tw)),"#fff")+sr("批次日期",esc(c.lotDate),"#fff")+sr("買入成本（含手續費）",H(ps+f(c.cb)),"#fff");
-      h+=sr(c.year+" 年度損益",H((cg?"+":"-")+ps+f(Math.abs(c.pnl))),ccol)+sr("報酬率",cpct,ccol)+sr("每"+un+"帶入",H((cg?"+":"-")+ps+fmP(Math.abs(c.pnl/(c.qty*mul)),tw)),"#fff");
+      h+=sr("買入批次",H(fmQ(c.qty)+" "+un+" @ "+ps+fmP(c.price,tw)),"var(--text)")+sr("批次日期",esc(c.lotDate),"var(--text)")+sr("買入成本（含手續費）",H(ps+f(c.cb)),"var(--text)");
+      h+=sr(c.year+" 年度損益",H((cg?"+":"-")+ps+f(Math.abs(c.pnl))),ccol)+sr("報酬率",cpct,ccol)+sr("每"+un+"帶入",H((cg?"+":"-")+ps+fmP(Math.abs(c.pnl/(c.qty*mul)),tw)),"var(--text)");
       h+='</div><p class="opt-note">記帳前的損益，沒有成交明細。這個批次在 '+(c.year+1)+' 年起賣出時，每'+un+'先扣除上面的帶入金額，只計之後的損益。</p>';
       h+='<button type="button" class="bs" style="width:100%" onclick="openCarryIn('+c.year+',\'closed\')">修改 '+c.year+' 期初帶入</button>';
       h+='</div></div>';fin(h);return}
@@ -4254,15 +4477,15 @@ function render(passive){try{
     h+='<div style="font-size:14px;color:'+cl2+';margin-top:4px;font-weight:600">'+H((c.cb>0?(c.pnl/c.cb*100>=0?"+":"")+fm(c.pnl/c.cb*100)+"%":""))+'</div>';
     h+='</div>';
     h+='<div class="card" style="padding:0;overflow:hidden;margin-bottom:10px">';
-    h+=sr("賣出價格",ps+fmP(c.price,tw),"#fff")+sr("賣出數量",H(fmQ(c.qty)+" "+un),"#fff")+sr("賣出總額",H(ps+f(sellTotal)),"#fff");
+    h+=sr("賣出價格",ps+fmP(c.price,tw),"var(--text)")+sr("賣出數量",H(fmQ(c.qty)+" "+un),"var(--text)")+sr("賣出總額",H(ps+f(sellTotal)),"var(--text)");
     if(c.fee>0)h+=sr("賣出手續費",H("-"+ps+f(c.fee)),"var(--down)");
     var cy1=c.carry?(c.carryYear+1)+" 年起":"";
-    h+=sr("成本計算方式",spotSaleMethod(c),"#fff")+sr(c.carry?"計算成本均價（含期初帶入）":"買入均價（含手續費）",holdingPrice(avgBuy,c.cur),"#fff")+sr(c.carry?"計算成本":"買入成本",H(ps+f(c.cb)),"#fff");
+    h+=sr("成本計算方式",spotSaleMethod(c),"var(--text)")+sr(c.carry?"計算成本均價（含期初帶入）":"買入均價（含手續費）",holdingPrice(avgBuy,c.cur),"var(--text)")+sr(c.carry?"計算成本":"買入成本",H(ps+f(c.cb)),"var(--text)");
     if(c.carry){var rg=c.rawPnl>=0;
-      h+=sr("原始實現損益",H((rg?"+":"-")+ps+f(Math.abs(c.rawPnl))),rg?"var(--up)":"var(--down)")+sr("扣除 "+c.carryYear+" 期初帶入",H("-"+ps+f(c.carry)),"#fff")}
-    h+=sr(c.carry?"實現損益（"+cy1+"）":"實現損益",H((g?"+":"-")+ps+f(Math.abs(c.pnl))),cl2)+sr("報酬率",H(c.cb>0?(c.pnl/c.cb*100>=0?"+":"")+fm(c.pnl/c.cb*100)+"%":"—"),cl2)+sr("平倉日期",dtLabel(c),"#fff");
+      h+=sr("原始實現損益",H((rg?"+":"-")+ps+f(Math.abs(c.rawPnl))),rg?"var(--up)":"var(--down)")+sr("扣除 "+c.carryYear+" 期初帶入",H("-"+ps+f(c.carry)),"var(--text)")}
+    h+=sr(c.carry?"實現損益（"+cy1+"）":"實現損益",H((g?"+":"-")+ps+f(Math.abs(c.pnl))),cl2)+sr("報酬率",H(c.cb>0?(c.pnl/c.cb*100>=0?"+":"")+fm(c.pnl/c.cb*100)+"%":"—"),cl2)+sr("平倉日期",dtLabel(c),"var(--text)");
     var hdC=closedDays(c);
-    if(hdC!=null){h+=sr((c.matches&&c.matches.length>1)?"平均持有天數":"持有天數",fmDays(hdC),"#fff");
+    if(hdC!=null){h+=sr((c.matches&&c.matches.length>1)?"平均持有天數":"持有天數",fmDays(hdC),"var(--text)");
       var annC=(c.cb>0&&hdC>=ANN_MIN_DAYS&&!c.carry)?annualize(c.pnl/c.cb*100,hdC):null;
       if(annC!=null)h+=sr("年化報酬（估）",H((annC>=0?"+":"")+fm(annC)+"%"),annC>=0?"var(--up)":"var(--down)")}
     h+='</div>'+tradeNoteHtml(findTr(c.id));
@@ -4326,10 +4549,10 @@ function render(passive){try{
 
   /* === Home === */
   h+='<div class="hdr"><div class="brand"><span class="brand-dot"></span><span class="brand-name">Portfolio</span></div><div style="display:flex;align-items:center;gap:2px">';
-  h+='<button class="hib" onclick="toggleHide()" title="隱藏金額">'+(S.hide?"👁":"🙈")+'</button>';
+  h+='<button class="hib" onclick="toggleHide()" title="隱藏金額">'+(S.hide?icon("hide","👁"):icon("shown","🙈"))+'</button>';
   h+='<button class="hib" onclick="S.cur=S.cur===\'USD\'?\'TWD\':\'USD\';sv(CK,S.cur);render()" title="切換貨幣" style="font-size:12px;font-weight:700;color:var(--amber)">'+(S.cur==="USD"?"$":"NT$")+'</button>';
-  h+='<button class="hib" onclick="fetchPrices(false)" title="更新報價">'+(S.pLoading?"⏳":"🔄")+'</button>';
-  h+='<button class="hib" onclick="S.menu=!S.menu;render()" title="選單">'+(S.menu?"✕":"⋯")+'</button>';
+  h+='<button class="hib" onclick="fetchPrices(false)" title="更新報價">'+(S.pLoading?icon("busy","⏳"):icon("refresh","🔄"))+'</button>';
+  h+='<button class="hib" onclick="S.menu=!S.menu;render()" title="選單">'+(S.menu?icon("close","✕"):icon("menu","⋯"))+'</button>';
   h+='</div></div>';
   if(S.menu){
     h+='<div class="dd">';
@@ -4338,6 +4561,7 @@ function render(passive){try{
     h+='<button class="dd-item" onclick="exportBackup()"><span class="dd-icon">💾</span><span>匯出備份</span></button>';
     h+='<button class="dd-item" onclick="S.menu=false;set({v:\'recovery\'})"><span class="dd-icon">↶</span><span>備份與復原</span></button>';
     h+='<button class="dd-item" onclick="S.menu=false;S.imp=null;set({modal:{type:\'import\'}})"><span class="dd-icon">📥</span><span>匯入合併</span></button>';
+    h+='<button class="dd-item" onclick="S.menu=false;set({modal:{type:\'skin\'}})"><span class="dd-icon">🎨</span><span>外觀</span></button>';
     var ls=S.lastSync||ld("pt_lastsync",0);
     h+='<div style="padding:4px 12px 2px;font-size:10px;color:var(--dim)">'+(ls?"上次同步 "+new Date(ls).toLocaleString("zh-TW"):"尚未同步")+'</div>';
     h+='<div class="dd-divider"></div>';
@@ -4397,10 +4621,11 @@ function render(passive){try{
       var dayPct=todayBreak.base>0?(tDay/todayBreak.base*100):0;
 
       /* === TODAY HERO CARD === */
+      var cut={start:h.length};
       var hist=ld(HK,[]),series=buildChartSeries(hist),sparkSeries=[];
       /* Every holding, including the ones kept outside the ledger totals; leaving those out drew a false crash. */
       series.slice(-30).forEach(function(x){if(x.held!=null)sparkSeries.push({v:x.held})});
-      var heroCol=tDay>=0?"#00FF88":"#FF5252";
+      var heroCol=tDay>=0?"var(--up)":"var(--down)";
       h+='<div class="today-card '+(tDay>=0?"":"down")+'">';
       if(sparkSeries.length>=2)h+='<div class="today-spark">'+sparkline(sparkSeries,96,42,heroCol)+'</div>';
       h+='<div class="today-label">TODAY · '+(hasOptions?'股票今日盈虧':'今日盈虧')+'</div>';
@@ -4447,12 +4672,16 @@ function render(passive){try{
       h+='</div><div class="port-aux">';
       h+='<div class="port-mini"><span class="port-mini-l">未實現</span><span class="port-mini-v" style="color:'+(tU>=0?"var(--up)":"var(--down)")+'">'+H((tU>=0?"+":"-")+dfmK(Math.abs(tU)))+'</span></div>';
       h+='<div class="port-mini"><span class="port-mini-l">已實現</span><span class="port-mini-v" style="color:'+(tRP>=0?"var(--up)":"var(--down)")+'">'+H((tRP>=0?"+":"-")+dfmK(Math.abs(tRP)))+'</span></div>';
-      h+='<div class="port-mini"><span class="port-mini-l">'+(hasOptions?"持倉淨成本":"成本")+'</span><span class="port-mini-v" style="color:#fff">'+H(dfmK(tTC))+'</span></div>';
+      h+='<div class="port-mini"><span class="port-mini-l">'+(hasOptions?"持倉淨成本":"成本")+'</span><span class="port-mini-v" style="color:var(--text)">'+H(dfmK(tTC))+'</span></div>';
       h+='</div></div>';
+      cut.strip=h.length;
       h+='<div class="card funding-strip" aria-label="融資槓桿"><span>IBKR 槓桿 <b>'+pctValue(finance.ibLev)+'</b></span><span>淨借款 <b>'+assetMoney(finance.ibDebt,S.cur)+'</b></span><span>整體 <b>'+pctValue(finance.totalLev)+'</b></span></div>';
+      cut.options=h.length;
       h+=optionHoldings(book);
+      cut.perfLabel=h.length;
       /* === PERFORMANCE CARD === */
       h+='<div class="section-label">PERFORMANCE · 績效</div>';
+      cut.perf=h.length;
       h+='<div class="perf-card">';
       h+='<div class="perf-tabs">';
       /* v4: TWR tab removed from home for clarity. If user previously had it selected, fall back to pnl. */
@@ -4478,6 +4707,7 @@ function render(passive){try{
       h+='</div>';
 
       /* === HOLDINGS === */
+      cut.holdings=h.length;
       var showStrategies=S.costView==="strategy",showBreakEven=S.costView==="breakeven",costLabel=showBreakEven?"累計回本價":"持倉均價";
       h+='<div class="hold-heading"><div class="section-label">Holdings · 持倉</div><div class="perf-tabs cost-switch" role="group" aria-label="持倉成本顯示方式">';
       [["basis","持倉均價"],["breakeven","累計回本價"],["strategy","策略組合"]].forEach(function(choice){
@@ -4501,7 +4731,7 @@ function render(passive){try{
         var pc=su!=null?(su>=0?"var(--up)":"var(--down)"):"var(--muted)",tCol=tickerColor(x.s);
         h+='<div class="hold" onclick="S.det=\''+x.s+'\';S.pv=\'\';set({v:\'det\'})">';
         h+='<div class="hold-top">';
-        h+='<div class="hold-logo" style="background:'+tCol+'22;color:'+tCol+'">'+(tw?'🇹🇼':x.cur==="JPY"?'🇯🇵':x.s.charAt(0))+'</div>';
+        h+='<div class="hold-logo" style="'+(S.skin==="classic"||S.skin==="night"?"background:"+tCol+"22;color:"+tCol:"background:var(--surface3);color:var(--text)")+'">'+(tw?'🇹🇼':x.cur==="JPY"?'🇯🇵':x.s.charAt(0))+'</div>';
         h+='<div class="hold-mid"><div class="hold-sym">'+x.s+(tw?' <span class="badge tw-bg">台</span>':"")+((x.db>0)?' <span class="badge mgn-bg">融</span>':"")+'</div>';
         h+='<div class="hold-meta hold-prices"><span>'+quantity+'</span><span class="hold-cost">'+costLabel+' '+holdingCostValue(x,S.costView)+'</span></div>';
         if(Math.abs(row.q-x.q)>QE)h+='<div class="hold-meta">有成交紀錄 '+H(fmQ(x.q*cathayUnits(x))+' 股')+'</div>';
@@ -4541,7 +4771,10 @@ function render(passive){try{
           h+='<div class="card" style="display:flex;justify-content:space-between;align-items:center;opacity:.55;padding:10px 14px;border-radius:14px"><div><div style="font-weight:700;font-size:13px">'+x.s+'</div><div style="font-size:11px;color:var(--muted)">'+H(fmQ(x.q)+(tw?" 張":" 股"))+'</div></div><button onclick="toggleHidePos(\''+x.s+'\')" style="background:var(--up-soft);border:1px solid var(--up);color:var(--up);padding:5px 11px;border-radius:8px;font-size:11px;font-weight:700;cursor:pointer">顯示</button></div>'}}
       }
       /* 國泰開關與現金放在持倉最下面 */
+      cut.tail=h.length;
       h+=cathayToggle(pf)+cashHoldings(pf)+dividendCard(totalPnl);
+      if(S.skin!=="classic")h=h.slice(0,cut.start)+skinHome({strip:h.slice(cut.strip,cut.options),options:h.slice(cut.options,cut.perfLabel),perf:h.slice(cut.perf,cut.holdings),holdings:h.slice(cut.holdings,cut.tail),tail:h.slice(cut.tail)},
+        {net:tEQ,day:tDay,dayPct:todayBreak.base>0?tDay/todayBreak.base*100:0,hasToday:hasToday,hasOptions:hasOptions,rows:todayBreak.rows,map:todayBreak.map,pendingToday:pendingToday.map(function(r){return r.s}),pendingValues:pendingValues,pendingStocks:pendingStocks,slices:slices,total:totalPnl,totalPct:totalPnlPct,cost:tTC,unreal:tU,real:tRP});
 
 
     }
@@ -4598,6 +4831,7 @@ function render(passive){try{
   h+='</div></div>';h+=nav(S.v);
   if(S.del)h+='<div class="modal" onclick="if(event.target===this)set({del:null})"><div class="card" style="padding:22px;max-width:340px;background:var(--surface2)"><div style="font-weight:700;margin-bottom:12px;font-size:15px">刪除此交易？</div><div style="display:flex;gap:10px"><button class="bs" onclick="set({del:null})">取消</button><button class="bd" onclick="if(delTrades([S.del.id])){S.del=null;toast(\'已刪除，可至「備份與復原」補回\')}">刪除</button></div></div></div>';
   if(S.modal&&S.modal.type==="import")h+=importModal();
+  if(S.modal&&S.modal.type==="skin")h+=skinModal();
   if(S.modal&&S.modal.type==="clfilter"){
     var cfR=S.clF.res||"all",cfN=(S.clF.syms||[]).length;
     h+='<div class="modal" onclick="if(event.target===this)set({modal:null})"><div class="card" style="padding:18px;max-width:380px;width:100%;background:var(--surface2);max-height:78vh;display:flex;flex-direction:column">';
@@ -4618,6 +4852,7 @@ function render(passive){try{
 }catch(e){document.getElementById("app").innerHTML='<div style="padding:40px;color:var(--down)"><b>Error:</b> '+e.message+'<br><br><small>'+(e.stack||"").replace(/\n/g,"<br>")+'</small></div>'}}
 
 function fin(h){
+  if(S.skin!=="classic")h=h.replace(/(class="section-label"[^>]*>)[A-Za-z]+ · (?=[\u4e00-\u9fff])/g,"$1");
   var vk=S.v+"|"+(S.det||"")+"|"+(S.clIdx!=null?S.clIdx:"");
   var oscr=document.querySelector(".scr"),st=(oscr&&S._vk===vk)?oscr.scrollTop:0;
   if(S.toast)h+='<div class="toast" role="status">'+esc(S.toast)+'</div>';
@@ -4636,6 +4871,7 @@ function nav(v){return'<div class="nav"><button class="nb '+(v==="home"?"on":"")
 function sr(l,v,c){return'<div class="sr"><span style="font-size:13px;color:var(--muted)">'+l+'</span><span style="font-weight:600;font-size:14px;color:'+(c||"var(--text)")+'">'+v+'</span></div>'}
 function timeAgo(d){var m=Math.round((Date.now()-d.getTime())/60000);return m<1?"剛剛":m<60?m+"分鐘前":Math.floor(m/60)+"小時前"}
 
+applySkin();
 repairPerformanceHistory();
 archiveYearCloses(ld(HK,[]));
 render();

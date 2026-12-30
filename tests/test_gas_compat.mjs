@@ -48,7 +48,7 @@ function post(trades, del = {}, prices = {}) {
 }
 function read() { return server.doGet({ parameter: { action: "read" } }); }
 const buy = { id: "original", symbol: "TEST", action: "buy", qty: 1, price: 10, date: "2026-01-01" };
-assert.equal(server.doGet({ parameter: { action: "ping" } }).version, "v14.2");
+assert.equal(server.doGet({ parameter: { action: "ping" } }).version, "v14.3");
 assert.equal(post([buy]).ok, true);
 const other = { ...buy, id: "other", price: 12 };
 assert.equal(post([other]).n, 2);
@@ -249,7 +249,7 @@ assert.ok(!kept.includes("2026-02-20"));
 assert.deepEqual(kept.slice(-730),days.slice(-730).map(h=>h.d));
 assert.deepEqual(dates({hist:days},{hist:kept.map(d=>({d}))}),kept);
 assert.deepEqual(dates({hist:kept.map(d=>({d}))},{}),kept);
-// v14.2: benchmark closes use the adjusted series, skip gaps, and accept only listed funds.
+// v14.2: benchmark closes use the adjusted series, skip gaps, and accept only US and Taiwan symbols (v14.3).
 let asked="";
 const bar=d=>Date.parse(d+"T14:30:00Z")/1000;
 server.UrlFetchApp={fetch:url=>{asked=url;return {getResponseCode:()=>200,getContentText:()=>JSON.stringify({chart:{result:[{
@@ -259,7 +259,10 @@ const bench=server.doGet({parameter:{action:"bench",sym:"VOO",from:"2026-02-10"}
 assert.deepEqual(JSON.parse(JSON.stringify(bench.rows)),[["2026-02-09",100],["2026-02-11",102.1235]]);
 assert.ok(asked.includes("/chart/VOO?"));
 asked="";
-assert.equal(server.doGet({parameter:{action:"bench",sym:"../x",from:"2026-02-10"}}).ok,false);
+for(const sym of ["../x","","a b","7203.T","QQQ?x=1"])assert.equal(server.doGet({parameter:{action:"bench",sym,from:"2026-02-10"}}).ok,false,sym);
+assert.equal(asked,"");
+for(const sym of ["QQQ","SOXX","BRK-B","^GSPC","0050.TW","00881.TW","6488.TWO"])assert.equal(server.doGet({parameter:{action:"bench",sym,from:"2026-02-10"}}).ok,true,sym);
+asked="";
 assert.equal(server.doGet({parameter:{action:"bench",sym:"VOO",from:"x"}}).ok,false);
 assert.equal(asked,"");
-console.log("GAS v14.2 OK — sync, history rules, Taiwan dates, OTC quotes, restore, wallet, Cathay holdings, option quotes and overnight prices");
+console.log("GAS v14.3 OK — sync, history rules, Taiwan dates, OTC quotes, restore, wallet, Cathay holdings, option quotes and overnight prices");

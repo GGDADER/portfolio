@@ -1,5 +1,5 @@
 var SHEET_NAME = 'Data';
-var GAS_VERSION = 'v14.2';
+var GAS_VERSION = 'v14.3';
 
 function doGet(e) {
   var action = (e.parameter.action || '').toString();
@@ -214,10 +214,10 @@ function getYtd(sym, mkt, year) {
 }
 
 /* v14.2: daily closes of one index fund, dividends included (adjusted close), for the
-   performance card. Only the funds the app offers are accepted. */
+   performance card. US and Taiwan symbols are accepted. */
 function getBench(sym, from) {
-  var allowed = {'VOO':1, 'QQQ':1, '0050.TW':1};
-  if (!allowed[sym]) return jsonOut({ok:false, e:'unknown benchmark'});
+  /* v14.3: any US symbol or index, or a Taiwan code with .TW / .TWO */
+  if (!/^(\d{4,6}[A-Z]?\.TWO?|\^?[A-Z][A-Z0-9]{0,9}(-[A-Z]{1,3})?)$/.test(String(sym))) return jsonOut({ok:false, e:'unknown benchmark'});
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(from)) || isNaN(Date.parse(from))) return jsonOut({ok:false, e:'bad date'});
   try {
     var p1 = Math.floor(Date.parse(from) / 1000) - 15 * 86400, p2 = Math.floor(Date.now() / 1000) + 86400;

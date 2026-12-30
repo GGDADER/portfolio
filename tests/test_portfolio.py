@@ -186,7 +186,7 @@ class PortfolioTests(unittest.TestCase):
         box = p.get_by_role("region", name="對照大盤")
         self.assertEqual(asked, [])
         box.get_by_role("button", name="VOO").click()
-        expect(box).to_contain_text("需要 Apps Script v14.2")
+        expect(box).to_contain_text("需要 Apps Script v14.3")
         box.get_by_role("button", name="重試").click()
         expect(box).to_contain_text("+21.00%")
         expect(box).to_contain_text("+10.00%")
@@ -200,6 +200,84 @@ class PortfolioTests(unittest.TestCase):
         expect(box).to_contain_text("無法比較")
         box.get_by_role("button", name="VOO").click()
         expect(box).not_to_contain_text("無法比較")
+
+    def test_skins_show_the_same_figures_and_fit_the_screen(self):
+        p = self.page
+        self.assertIsNone(p.evaluate("document.documentElement.getAttribute('data-skin')"))
+        expect(p.locator(".sk-hero")).to_have_count(0)
+        net, today = (p.locator(s).inner_text() for s in (".port-val", ".today-val"))
+        classic = p.locator("#app").inner_html()
+        for name in ("夜航", "白紙", "色塊"):
+            self.menu("外觀")
+            p.get_by_role("button", name=name, exact=True).click()
+            p.get_by_role("button", name="完成", exact=True).click()
+            self.assertEqual(p.locator(".port-val").inner_text(), net)
+            self.assertEqual(p.locator(".today-val").inner_text().replace("−", "-"), today.replace("−", "-"))
+            for piece in (".perf-card", ".funding-strip", ".hold", ".cost-note"):
+                expect(p.locator(piece).first).to_be_visible()
+            for cur in ("TWD", "USD"):
+                p.evaluate("cur=>{S.cur=cur;S.pr.DEMO.p=9876543;S.pr.DEMO.pc=9000000;render()}", cur)
+                self.assertEqual(p.evaluate("""() => [...document.querySelectorAll('.sk-hero *,.sk-tiles *,.nav *')].filter(e=>{
+                    const r=e.getBoundingClientRect(),a=document.querySelector('#app').getBoundingClientRect();
+                    return r.width&&(r.left<a.left-1||r.right>a.right+1)}).map(e=>e.className+e.textContent)"""), [])
+            p.evaluate("S.pr.DEMO.p=22;S.pr.DEMO.pc=21;S.cur='USD';render()")
+        p.reload()
+        self.assertEqual(p.evaluate("document.documentElement.getAttribute('data-skin')"), "blocks")
+        p.locator(".sk-tile").first.click()
+        expect(p.locator("#app")).to_contain_text("更新報價")
+        p.evaluate("S.v='home';setSkin('classic');S.modal=null;render()")
+        self.assertIsNone(p.evaluate("document.documentElement.getAttribute('data-skin')"))
+        self.assertEqual(len(p.locator("#app").inner_html()) > len(classic) * .9, True)
+        p.evaluate("setSkin('nope')")
+        self.assertEqual(p.evaluate("S.skin"), "classic")
+
+    def test_skins_handle_an_empty_book_and_missing_quotes(self):
+        p = self.page
+        p.wait_for_function("S.synced && !S.syncing && !S.pBusy && !S._syT")
+        for skin in ("night", "paper", "blocks"):
+            p.evaluate("s=>{S.pr={};setSkin(s)}", skin)
+            expect(p.locator(".sk-hero")).to_contain_text("待報價")
+            p.evaluate("S.hide=true;S.pr={DEMO:{p:22,pc:21}};render()")
+            self.assertEqual(p.evaluate("""() => {const out=[],w=document.createTreeWalker(document.querySelector('.cnt'),4);
+                while(w.nextNode()){const n=w.currentNode;if(/\\$\\s*\\d|[-+−▲▼]\\d/.test(n.data)&&n.parentElement.closest('.sk-hero,.sk-tree,.sk-tiles')&&!n.parentElement.closest('.blur'))out.push(n.data)}
+                return out}"""), [])
+            p.evaluate("S.hide=false;S._t=S.tr;S.tr=[];render()")
+            expect(p.locator("#app")).to_contain_text("開始追蹤投資")
+            self.assertNotIn("NaN", p.locator("#app").inner_text())
+            p.evaluate("S.tr=S._t")
+
+    def test_custom_benchmark_accepts_us_and_taiwan_symbols(self):
+        p = self.page
+        p.wait_for_function("S.synced && !S.syncing && !S.pBusy && !S._syT")
+        self.assertEqual(p.evaluate("['qqq',' soxx ','BRK-B','^GSPC','0050','00881','006208.TW','6488.TWO','../x','a b','','7203.T','<b>'].map(benchSymbol)"),
+                         ["QQQ", "SOXX", "BRK-B", "^GSPC", "0050.TW", "00881.TW", "006208.TW", "6488.TWO", "", "", "", "", ""])
+        p.evaluate("""() => {const row=(d,pnl)=>({d,u:1000+pnl,ci_u:1000,cash_u:0,r:32,pnlBasis:'trades'});
+            sv(HK,[row('2026-11-02',0),row('2026-11-03',50),row('2026-11-05',100)]);
+            S.pr={};S.cur='USD';S.chartRange='ALL';render()}""")
+        asked = []
+
+        def bench(route):
+            asked.append(parse_qs(urlsplit(route.request.url).query)["sym"][0])
+            route.fulfill(json=dict(ok=True, rows=[["2026-10-30", 100], ["2026-11-02", 101], ["2026-11-04", 105]])
+                          if asked[-1] != "ARKK" else dict(ok=False, e="unknown benchmark"))
+        self.ctx.route("**/gas?action=bench*", bench)
+        box = p.get_by_role("region", name="對照大盤")
+
+        def own(symbol):
+            if not box.get_by_label("自選大盤代號").count():
+                box.get_by_role("button", name="自選").click()
+            box.get_by_label("自選大盤代號").fill(symbol)
+            box.get_by_role("button", name="比較").click()
+        own("soxx")
+        expect(box).to_contain_text("+5.00%")
+        expect(box.get_by_role("img")).to_have_attribute("aria-label", "我的組合 10.00%，SOXX 5.00%")
+        self.assertTrue(box.evaluate("el => el.scrollWidth <= el.clientWidth"))
+        own("00881")
+        expect(box).to_contain_text("台幣")
+        self.assertEqual(asked, ["SOXX", "00881.TW"])
+        self.assertIsNone(p.evaluate("localStorage.getItem('pt_bench_SOXX')"))
+        own("ARKK")
+        expect(box).to_contain_text("需要 Apps Script v14.3")
 
     def test_history_keeps_the_first_row_after_a_year(self):
         p = self.page
