@@ -207,12 +207,13 @@ class PortfolioTests(unittest.TestCase):
         expect(p.locator(".sk-hero")).to_have_count(0)
         net, today = (p.locator(s).inner_text() for s in (".port-val", ".today-val"))
         classic = p.locator("#app").inner_html()
-        for name in ("夜航", "白紙", "色塊"):
+        for name in ("夜航", "帳本", "色塊"):
             self.menu("外觀")
             p.get_by_role("button", name=name, exact=True).click()
             p.get_by_role("button", name="完成", exact=True).click()
             self.assertEqual(p.locator(".port-val").inner_text(), net)
             self.assertEqual(p.locator(".today-val").inner_text().replace("−", "-"), today.replace("−", "-"))
+            self.assertEqual(p.evaluate("['body','#app','.hdr'].map(s=>getComputedStyle(document.querySelector(s)).backgroundColor)"), ["rgb(0, 0, 0)"] * 3)
             for piece in (".perf-card", ".funding-strip", ".hold", ".cost-note"):
                 expect(p.locator(piece).first).to_be_visible()
             for cur in ("TWD", "USD"):
@@ -245,6 +246,23 @@ class PortfolioTests(unittest.TestCase):
             expect(p.locator("#app")).to_contain_text("開始追蹤投資")
             self.assertNotIn("NaN", p.locator("#app").inner_text())
             p.evaluate("S.tr=S._t")
+
+    def test_blocks_skin_lists_tiny_holdings_below_the_tree(self):
+        p = self.page
+        p.wait_for_function("S.synced && !S.syncing && !S.pBusy && !S._syT")
+        draw = """values => {
+            const slices=values.map((v,i)=>({s:'NAME'+i,v})),box=document.createElement('div');S.skin='blocks';
+            box.className='cnt';box.innerHTML=skinHome({strip:'',options:'',perf:'',holdings:'',tail:''},{net:1,day:0,hasToday:true,dayPct:0,pendingToday:[],
+                pendingStocks:[],rows:[],map:{NAME0:{pct:1.5}},slices,total:0,totalPct:0,cost:0,unreal:0,real:0});
+            applySkin();document.querySelector('.scr').replaceChildren(box);
+            return {tree:box.querySelectorAll('.sk-tile').length,rest:[...box.querySelectorAll('.sk-chip b')].map(e=>e.textContent),
+                cut:[...box.querySelectorAll('.sk-tile b')].filter(e=>{const r=document.createRange();r.selectNodeContents(e);
+                    return r.getBoundingClientRect().right>e.closest('.sk-tile').getBoundingClientRect().right-2}).map(e=>e.textContent)}}"""
+        self.assertEqual(p.evaluate(draw, [35, 34, 24, 6, .4, .2]), dict(tree=4, rest=["NAME4", "NAME5"], cut=[]))
+        self.assertEqual(p.evaluate(draw, [100]), dict(tree=1, rest=[], cut=[]))
+        many = p.evaluate(draw, [30, 20, 15, 10, 8, 6, 5, 3, 2, 1])
+        self.assertEqual(many["tree"] + len(many["rest"]), 10)
+        self.assertEqual(many["cut"], [])
 
     def test_custom_benchmark_accepts_us_and_taiwan_symbols(self):
         p = self.page
