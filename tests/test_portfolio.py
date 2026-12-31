@@ -299,6 +299,53 @@ class PortfolioTests(unittest.TestCase):
         own("ARKK")
         expect(box).to_contain_text("需要 Apps Script v14.3")
 
+    def test_rent_page_reads_premiums_and_respects_covered_shares(self):
+        p = self.page
+        p.wait_for_function("S.synced && !S.syncing && !S.pBusy && !S._syT")
+        # Expiries skip the Friday holiday, and the chance matches a hand-checked Black-Scholes case.
+        self.assertEqual(p.evaluate("rentExpiries(Date.parse('2026-12-20T18:00:00Z'),3)"),
+                         ["2026-12-24", "2026-12-31", "2027-01-08"])
+        self.assertAlmostEqual(p.evaluate("bsPrice('C',100,100,1,.2,.05)"), 10.4506, places=3)
+        self.assertAlmostEqual(p.evaluate("bsPrice('P',100,100,1,.2,.05)"), 5.5735, places=3)
+        self.assertAlmostEqual(p.evaluate("rentChance('C',100,110,365,bsPrice('C',100,110,1,.3,.04))"), .3687, places=3)
+        self.assertEqual(p.evaluate("rentStrikes(28.67,'C').slice(0,3).concat(rentStrikes(386.75,'P').slice(0,2),rentStrikes(2.83,'C'))"),
+                         [29, 30, 31, 385, 380, 3, 3.5, 4])
+        p.evaluate("""() => {const row=(id,s,action,qty,price,date,more)=>Object.assign({id,symbol:s,action,qty,price,date,tm:'10:00',cur:'USD',type:'stock',broker:'IBKR',fee:0},more);
+            S.tr=[row('a','RENT','buy',250,30,'2026-09-01'),row('b','SOLO','buy',99,10,'2026-09-01'),row('c','FAR','buy',300,10,'2026-09-01',{broker:'CATHAY'}),
+              row('d','OPT:RENT:2026-10-16:C:35:100','sell',1,2,'2026-10-01',{type:'option',effect:'open',fee:1}),
+              row('e','OPT:RENT:2026-10-16:C:35:100','buy',1,.5,'2026-10-09',{type:'option',effect:'close',fee:1}),
+              row('f','OPT:RENT:2026-12-18:C:35:100','sell',1,1,'2026-11-10',{type:'option',effect:'open',fee:1})];
+            S.pr={RENT:{p:25,pc:25},SOLO:{p:10,pc:10},FAR:{p:10,pc:10}};render()}""")
+        asked = []
+
+        def quotes(route):
+            asked.extend(parse_qs(urlsplit(route.request.url).query)["syms"][0].split(","))
+            now = 1795109025  # the fixed clock
+            route.fulfill(json=dict(ok=True, q={"RENT261127C00028000": dict(p=.4, ts=now - 3600, src="meta"),
+                                                "RENT261127C00031000": dict(p=.1, ts=now - 9 * 86400, src="meta")}))
+        self.ctx.route("**/gas?action=quotes*", quotes)
+        self.menu("收租試算")
+        app = p.locator("#app")
+        expect(app).to_contain_text("US$148.00")
+        expect(app).to_contain_text("最多可賣 1 口")
+        self.assertEqual(p.locator(".bench-row").first.locator("button").all_inner_texts(), ["RENT"])
+        p.get_by_role("group", name="到期日").get_by_role("button", name="11/27").click()
+        p.get_by_role("button", name="查權利金").click()
+        rows = p.locator(".rent-table tbody tr")
+        expect(rows).to_have_count(2)
+        self.assertTrue(all(s.startswith("RENT261127C000") for s in asked), asked)
+        expect(rows.nth(0)).to_contain_text("$40")
+        expect(rows.nth(1)).to_contain_text("舊價")
+        rows.nth(0).get_by_role("button").click()
+        pick = p.get_by_role("region", name="完整試算")
+        expect(pick).to_contain_text("US$40.00")
+        expect(pick).to_contain_text("−US$160.00")
+        expect(pick).to_contain_text("履約價低於你的均價")
+        expect(pick.get_by_role("button", name="加一口")).to_be_disabled()
+        self.assertTrue(p.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+        p.evaluate("S.hide=true;render()")
+        self.assertEqual(p.locator(".rent-table .pick .sr .blur").count(), 3)
+
     def test_history_keeps_the_first_row_after_a_year(self):
         p = self.page
         p.wait_for_function("S.synced && !S.syncing && !S.pBusy && !S._syT")
